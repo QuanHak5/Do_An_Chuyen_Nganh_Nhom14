@@ -1,47 +1,71 @@
 package com.restaurant.DoAnChuyenNganh.service;
 
 import com.restaurant.DoAnChuyenNganh.dto.OrderRequest;
-import com.restaurant.DoAnChuyenNganh.entity.Account;
-import com.restaurant.DoAnChuyenNganh.entity.Order;
-import com.restaurant.DoAnChuyenNganh.entity.OrderDetail;
-import com.restaurant.DoAnChuyenNganh.entity.Product;
-import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatus;
-import com.restaurant.DoAnChuyenNganh.repository.AccountRepository;
-import com.restaurant.DoAnChuyenNganh.repository.OrderRepository;
-import com.restaurant.DoAnChuyenNganh.repository.ProductRepository;
+import com.restaurant.DoAnChuyenNganh.entity.*;
+import com.restaurant.DoAnChuyenNganh.entity.enums.*;
+import com.restaurant.DoAnChuyenNganh.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class OrderService {
 
     @Autowired
     private OrderRepository orderRepository;
-
     @Autowired
     private ProductRepository productRepository;
-
     @Autowired
-    private AccountRepository accountRepository; // Thêm repo này để tìm tài xế
+    private AccountRepository accountRepository; 
+    @Autowired
+    private DiningTableRepository diningTableRepository; 
 
-    // Lấy danh sách tất cả đơn hàng
     public List<Order> getAllOrders() {
         return orderRepository.findAll();
     }
 
-    // Tạo mới một đơn hàng sử dụng DTO
+    @Transactional 
     public Order createOrder(OrderRequest request) {
-        Order order = new Order();
-        order.setNote(request.getNote());
-        
-        double totalPrice = 0.0;
-        List<OrderDetail> details = new ArrayList<>();
+        Order order = null;
 
+        // Xử lý gộp đơn cho khách ăn tại quán
+        if (request.getOrderType() == OrderType.DINE_IN && request.getTableId() != null) {
+            List<OrderStatus> activeStatuses = Arrays.asList(OrderStatus.PENDING, OrderStatus.COOKING, OrderStatus.SERVED);
+            Optional<Order> existingOrder = orderRepository.findFirstByDiningTableIdAndStatusIn(request.getTableId(), activeStatuses);
+            if (existingOrder.isPresent()) {
+                order = existingOrder.get(); 
+            }
+        }
+
+        // Tạo đơn mới nếu không có hóa đơn cũ hoặc là đơn Delivery
+        if (order == null) {
+            order = new Order();
+            order.setOrderType(request.getOrderType() != null ? request.getOrderType() : OrderType.DINE_IN);
+            order.setNote(request.getNote());
+            order.setCustomerName(request.getCustomerName());
+            order.setCustomerPhone(request.getCustomerPhone());
+            order.setDeliveryAddress(request.getDeliveryAddress());
+            order.setTotalPrice(0.0);
+            order.setOrderDetails(new ArrayList<>());
+
+            if (request.getTableId() != null) {
+                DiningTable table = diningTableRepository.findById(request.getTableId())
+                        .orElseThrow(() -> new RuntimeException("Không tìm thấy bàn ID: " + request.getTableId()));
+                order.setDiningTable(table);
+            }
+        }
+
+        // Thêm món và cộng tiền
         if (request.getItems() != null) {
             for (OrderRequest.ItemRequest item : request.getItems()) {
+                if (item.getQuantity() <= 0) {
+                    throw new RuntimeException("Số lượng món ăn phải lớn hơn 0");
+                }
                 Product product = productRepository.findById(item.getProductId())
                         .orElseThrow(() -> new RuntimeException("Không tìm thấy sản phẩm ID: " + item.getProductId()));
 
@@ -51,72 +75,52 @@ public class OrderService {
                 detail.setQuantity(item.getQuantity());
                 detail.setPrice(product.getPrice().doubleValue());
 
-                totalPrice += (product.getPrice().doubleValue() * item.getQuantity());
-                details.add(detail);
+                order.getOrderDetails().add(detail);
+                order.setTotalPrice(order.getTotalPrice() + (product.getPrice().doubleValue() * item.getQuantity()));
             }
         }
-
-        order.setTotalPrice(totalPrice);
-        order.setOrderDetails(details);
-
         return orderRepository.save(order);
     }
 
-    // Cập nhật đơn hàng chung
     public Order updateOrder(Order order) {
         return orderRepository.save(order);
     }
 
-    // Xóa đơn hàng
     public void deleteOrder(Integer id) {
         orderRepository.deleteById(id);
     }
 
-    // --- CÁC HÀM MỚI BỔ SUNG CHO TÀI XẾ & TRẠNG THÁI ---
-
-    // 1. Cập nhật trạng thái đơn hàng
     public Order updateOrderStatus(Integer orderId, OrderStatus newStatus) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
-        
         order.setStatus(newStatus);
         return orderRepository.save(order);
     }
 
-    // 2. Phân công tài xế giao đơn hàng
     public Order assignDriverToOrder(Integer orderId, Integer driverId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
-        
         Account driver = accountRepository.findById(driverId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy tài xế mã: " + driverId));
 
-        // Kiểm tra xem tài khoản này có phải là DRIVER hay không
-        if (!driver.getRole().name().equals("DRIVER")) {
+        if (driver.getRole() != Role.DRIVER) {
             throw new RuntimeException("Tài khoản này không phải là Tài xế!");
         }
-
         order.setDriver(driver);
-        order.setStatus(OrderStatus.DELIVERING); // Tự động đổi trạng thái thành Đang giao
-
+        order.setStatus(OrderStatus.DELIVERING);
         return orderRepository.save(order);
     }
-    // 3. Tài xế xác nhận giao hàng thành công
+
     public Order confirmDelivery(Integer orderId, Integer driverId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
-        
-        // Kiểm tra xem đơn hàng đã có tài xế chưa
-        if (order.getDriver() == null) {
-            throw new RuntimeException("Đơn hàng này chưa được phân công cho tài xế nào!");
-        }
 
-        // Kiểm tra xem người đang bấm xác nhận có đúng là tài xế của đơn này không
+        if (order.getDriver() == null) {
+            throw new RuntimeException("Đơn hàng này chưa được phân công!");
+        }
         if (!order.getDriver().getId().equals(driverId)) {
             throw new RuntimeException("Bạn không có quyền xác nhận đơn hàng của người khác!");
         }
-
-        // Đổi trạng thái thành Đã giao hàng
         order.setStatus(OrderStatus.DELIVERED);
         return orderRepository.save(order);
     }

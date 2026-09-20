@@ -1,5 +1,6 @@
 package com.restaurant.DoAnChuyenNganh.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 @Entity
@@ -11,22 +12,20 @@ public class OrderDetail {
     private Integer id;
 
     @Column(nullable = false)
-    private Integer quantity; // Số lượng
+    private Integer quantity;
 
     @Column(nullable = false)
-    private Double price; // Giá tại thời điểm đặt (để đề phòng sau này món ăn tăng giá)
+    private Double price;
 
-    // Liên kết với bảng Order
+    @JsonIgnore // Đã thêm để chặn vòng lặp
     @ManyToOne
     @JoinColumn(name = "order_id")
     private Order order;
 
-    // Liên kết với bảng Product (Món ăn)
     @ManyToOne
     @JoinColumn(name = "product_id")
     private Product product;
 
-    // --- GETTER / SETTER ---
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
     public Integer getQuantity() { return quantity; }

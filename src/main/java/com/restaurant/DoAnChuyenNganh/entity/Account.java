@@ -1,5 +1,6 @@
 package com.restaurant.DoAnChuyenNganh.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.restaurant.DoAnChuyenNganh.entity.enums.Role;
 import jakarta.persistence.*;
 
@@ -14,6 +15,11 @@ public class Account {
     @Column(nullable = false, unique = true)
     private String username;
 
+    // SỬA: trước đây API /register trả nguyên object Account ra ngoài,
+    // bao gồm cả password (dù đã bcrypt) -> lộ hash mật khẩu cho client.
+    // WRITE_ONLY: vẫn cho phép nhận password khi client gửi lên (JSON -> Object),
+    // nhưng KHÔNG BAO GIỜ trả password ra lại (Object -> JSON).
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(nullable = false)
     private String password;
 

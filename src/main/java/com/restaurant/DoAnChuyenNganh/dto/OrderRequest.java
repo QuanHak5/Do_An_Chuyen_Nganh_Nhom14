@@ -1,5 +1,6 @@
 package com.restaurant.DoAnChuyenNganh.dto;
 
+import com.restaurant.DoAnChuyenNganh.entity.enums.OrderType;
 import lombok.Getter;
 import lombok.Setter;
 import java.util.List;
@@ -7,12 +8,14 @@ import java.util.List;
 @Getter
 @Setter
 public class OrderRequest {
+    private OrderType orderType; 
+    private Integer tableId;     
+    
     private String customerName;
     private String customerPhone;
     private String deliveryAddress;
     private String note;
     
-    // Danh sách các món khách đặt
     private List<ItemRequest> items;
 
     @Getter

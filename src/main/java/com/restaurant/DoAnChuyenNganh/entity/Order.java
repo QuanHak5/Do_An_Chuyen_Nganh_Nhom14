@@ -1,6 +1,6 @@
 package com.restaurant.DoAnChuyenNganh.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatus;
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderType;
 import jakarta.persistence.*;
@@ -18,53 +18,55 @@ public class Order {
     @Column(name = "order_time")
     private LocalDateTime orderTime = LocalDateTime.now();
 
-    @Column(name = "total_amount")
-    private Double totalAmount = 0.0;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private OrderStatus status = OrderStatus.PENDING;
 
-    // --- CÁC TRƯỜNG MỚI ĐỂ HỖ TRỢ BÁN ONLINE ---
+    // --- CÁC TRƯỜNG HỖ TRỢ BÁN ONLINE ---
     @Enumerated(EnumType.STRING)
     @Column(name = "order_type", nullable = false)
     private OrderType orderType = OrderType.DINE_IN; // Mặc định là đơn tại quán
 
     @Column(name = "customer_name")
-    private String customerName; // Tên khách hàng (cho đơn online)
+    private String customerName;
 
     @Column(name = "customer_phone")
-    private String customerPhone; // Số điện thoại (cho đơn online)
+    private String customerPhone;
 
     @Column(name = "delivery_address")
-    private String deliveryAddress; // Địa chỉ giao hàng (cho đơn online)
+    private String deliveryAddress;
 
-    // --- SỬA ĐỔI: Cho phép ID bàn bị trống (nullable = true) ---
+    // Cho phép ID bàn bị trống (đơn giao hàng không cần bàn)
     @ManyToOne
     @JoinColumn(name = "table_id", nullable = true)
     private DiningTable diningTable;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
-    @JsonIgnore
+    
     private List<OrderDetail> orderDetails;
+
     // Liên kết với bảng Account để lưu thông tin Tài xế giao hàng
     @ManyToOne
     @JoinColumn(name = "driver_id", nullable = true)
     private Account driver;
-    @Column(length = 500) // Cho phép ghi chú dài tối đa 500 ký tự
+
+    @Column(length = 500)
     private String note;
-    private Double totalPrice;
+
+    // SỬA: trước đây có CẢ "totalAmount" (mặc định 0.0, không hề được set ở đâu
+    // trong OrderService) VÀ "totalPrice" (được set khi tạo đơn) -> 2 field trùng
+    // ý nghĩa, "totalAmount" luôn = 0 trong DB gây nhầm lẫn khi đọc dữ liệu.
+    // Giờ chỉ giữ lại 1 field duy nhất: totalPrice.
+    @Column(name = "total_price")
+    private Double totalPrice = 0.0;
 
     // --- GETTER & SETTER ---
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
-    
+
     public LocalDateTime getOrderTime() { return orderTime; }
     public void setOrderTime(LocalDateTime orderTime) { this.orderTime = orderTime; }
-    
-    public Double getTotalAmount() { return totalAmount; }
-    public void setTotalAmount(Double totalAmount) { this.totalAmount = totalAmount; }
-    
+
     public OrderStatus getStatus() { return status; }
     public void setStatus(OrderStatus status) { this.status = status; }
 
@@ -82,13 +84,16 @@ public class Order {
 
     public DiningTable getDiningTable() { return diningTable; }
     public void setDiningTable(DiningTable diningTable) { this.diningTable = diningTable; }
-    
+
     public List<OrderDetail> getOrderDetails() { return orderDetails; }
     public void setOrderDetails(List<OrderDetail> orderDetails) { this.orderDetails = orderDetails; }
+
     public Account getDriver() { return driver; }
     public void setDriver(Account driver) { this.driver = driver; }
+
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }
+
     public Double getTotalPrice() { return totalPrice; }
     public void setTotalPrice(Double totalPrice) { this.totalPrice = totalPrice; }
 }
