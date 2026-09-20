@@ -5,5 +5,7 @@ public enum OrderStatus {
     COOKING,    // Đang chế biến
     SERVED,     // Đã lên món
     PAID,       // Đã thanh toán
-    CANCELLED   // Đã hủy
+    CANCELLED,   // Đã hủy
+    DELIVERING,  // Đang giao hàng
+    DELIVERED   // Đã giao hàng
 }

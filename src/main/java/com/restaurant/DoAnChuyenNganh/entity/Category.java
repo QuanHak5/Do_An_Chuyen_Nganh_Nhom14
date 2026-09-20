@@ -6,6 +6,8 @@ import lombok.*;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 @Entity
 @Table(name = "categories")
 @Getter
@@ -26,5 +28,6 @@ public class Category {
     @ToString.Exclude
     @Builder.Default
     @EqualsAndHashCode.Exclude
+    @JsonIgnore
     private List<Product> products = new ArrayList<>();
 }

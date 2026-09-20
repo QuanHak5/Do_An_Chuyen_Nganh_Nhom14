@@ -1,5 +1,6 @@
 package com.restaurant.DoAnChuyenNganh.controller;
 
+import com.restaurant.DoAnChuyenNganh.dto.ProductRequest;
 import com.restaurant.DoAnChuyenNganh.entity.Product;
 import com.restaurant.DoAnChuyenNganh.service.ProductService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,16 +20,17 @@ public class ProductController {
         return productService.getAllProducts();
     }
 
+    // API Thêm món ăn mới
     @PostMapping
-    public Product createProduct(@RequestBody Product product) {
-        return productService.saveProduct(product);
+    public Product createProduct(@RequestBody ProductRequest request) {
+        return productService.createProduct(request); // Gọi hàm createProduct
     }
-    // API Cập nhật sản phẩm (Phương thức PUT)
-@PutMapping("/{id}")
-public Product updateProduct(@PathVariable Integer id, @RequestBody Product product) {
-    product.setId(id);
-    return productService.saveProduct(product);
-}
+    
+    // API Cập nhật món ăn
+    @PutMapping("/{id}")
+    public Product updateProduct(@PathVariable Integer id, @RequestBody ProductRequest request) {
+        return productService.updateProduct(id, request); // Gọi hàm updateProduct
+    }
 
 // API Xóa sản phẩm (Phương thức DELETE)
 @DeleteMapping("/{id}")

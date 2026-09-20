@@ -47,6 +47,13 @@ public class Order {
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL)
     @JsonIgnore
     private List<OrderDetail> orderDetails;
+    // Liên kết với bảng Account để lưu thông tin Tài xế giao hàng
+    @ManyToOne
+    @JoinColumn(name = "driver_id", nullable = true)
+    private Account driver;
+    @Column(length = 500) // Cho phép ghi chú dài tối đa 500 ký tự
+    private String note;
+    private Double totalPrice;
 
     // --- GETTER & SETTER ---
     public Integer getId() { return id; }
@@ -78,4 +85,10 @@ public class Order {
     
     public List<OrderDetail> getOrderDetails() { return orderDetails; }
     public void setOrderDetails(List<OrderDetail> orderDetails) { this.orderDetails = orderDetails; }
+    public Account getDriver() { return driver; }
+    public void setDriver(Account driver) { this.driver = driver; }
+    public String getNote() { return note; }
+    public void setNote(String note) { this.note = note; }
+    public Double getTotalPrice() { return totalPrice; }
+    public void setTotalPrice(Double totalPrice) { this.totalPrice = totalPrice; }
 }
