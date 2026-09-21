@@ -1,0 +1,228 @@
+/**
+ * driver.js
+ * Logic cho driver.html (Phase 5 - Driver App, mobile-first).
+ * Yêu cầu js/auth.js đã được load trước file này.
+ *
+ * LƯU Ý QUAN TRỌNG VỀ BACKEND:
+ * - JWT chỉ chứa "sub" (username) và "role", KHÔNG chứa id tài khoản. Backend
+ *   cũng không có API "lấy thông tin tài khoản của chính mình" (GET /api/accounts/{id}
+ *   chỉ dành cho ADMIN). Vì vậy Frontend không thể biết trực tiếp "id tài xế của tôi".
+ * - Giải pháp: Order.driver được Backend serialize đầy đủ (Account, trừ password
+ *   WRITE_ONLY), nên mỗi đơn hàng trong GET /api/orders đã có sẵn driver.username
+ *   VÀ driver.id. Ta lọc "đơn của tôi" bằng cách so driver.username với username
+ *   trong token, và khi cần gọi API xác nhận giao hàng (yêu cầu driverId dạng số),
+ *   ta lấy driverId ngay từ order.driver.id của chính đơn đó - không cần tra cứu gì thêm.
+ * - GET /api/orders hiện trả về TẤT CẢ đơn hàng cho bất kỳ ai đã đăng nhập (không
+ *   giới hạn theo role trong SecurityConfig), nghĩa là tài khoản DRIVER hiện có thể
+ *   nhìn thấy toàn bộ đơn hàng của mọi khách, kể cả đơn chưa/không được giao cho
+ *   mình. Đây là một lỗ hổng thật của Backend, tôi lọc ở Frontend cho đúng nghiệp vụ,
+ *   nhưng đây không phải là biện pháp bảo mật - Backend nên giới hạn lại API này.
+ */
+
+const state = {
+  orders: [],
+  activeTab: "DELIVERING", // "DELIVERING" | "DELIVERED"
+  currentUser: null,
+};
+
+function formatMoney(value) {
+  return Number(value || 0).toLocaleString("vi-VN") + " đ";
+}
+
+function escapeHtml(str) {
+  if (str == null) return "";
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function formatTime(isoString) {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  return date.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+}
+
+// ========================================
+// TẢI ĐƠN HÀNG - lọc "đơn của tôi" bằng driver.username
+// ========================================
+async function loadMyOrders() {
+  const response = await apiFetch("/orders");
+  const allOrders = await readBody(response);
+
+  state.orders = allOrders.filter(
+    (o) => o.orderType === "DELIVERY" && o.driver && o.driver.username === state.currentUser.username
+  );
+}
+
+function getVisibleOrders() {
+  return state.orders
+    .filter((o) => o.status === state.activeTab)
+    .sort((a, b) => new Date(b.orderTime) - new Date(a.orderTime));
+}
+
+// ========================================
+// RENDER
+// ========================================
+function renderTabs() {
+  document.getElementById("tabDelivering").classList.toggle("tab-btn--active", state.activeTab === "DELIVERING");
+  document.getElementById("tabDelivered").classList.toggle("tab-btn--active", state.activeTab === "DELIVERED");
+
+  const deliveringCount = state.orders.filter((o) => o.status === "DELIVERING").length;
+  document.getElementById("deliveringBadge").textContent = deliveringCount;
+}
+
+function renderOrderList() {
+  const container = document.getElementById("orderList");
+  const orders = getVisibleOrders();
+
+  if (orders.length === 0) {
+    container.innerHTML = `
+      <div class="driver-empty">
+        ${state.activeTab === "DELIVERING" ? "Bạn chưa được phân công đơn nào để giao." : "Chưa có đơn nào đã hoàn thành."}
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = orders.map((order) => renderOrderCard(order)).join("");
+
+  container.querySelectorAll("[data-toggle-details]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const body = document.getElementById(`details-${el.dataset.toggleDetails}`);
+      body.classList.toggle("d-none");
+    });
+  });
+
+  container.querySelectorAll("[data-confirm-order]").forEach((btn) => {
+    btn.addEventListener("click", () => confirmDelivered(Number(btn.dataset.confirmOrder)));
+  });
+}
+
+function renderOrderCard(order) {
+  const itemsHtml = (order.orderDetails || [])
+    .map(
+      (d) => `
+      <div class="d-flex justify-content-between small py-1">
+        <span>${escapeHtml(d.product?.name ?? "Món đã xoá")} × ${d.quantity}</span>
+        <span>${formatMoney(d.price * d.quantity)}</span>
+      </div>`
+    )
+    .join("");
+
+  const mapsUrl = order.deliveryAddress
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.deliveryAddress)}`
+    : null;
+
+  return `
+    <div class="driver-card">
+      <div class="d-flex justify-content-between align-items-start" data-toggle-details="${order.id}">
+        <div>
+          <span class="driver-card-id">Đơn #${order.id}</span>
+          <span class="driver-card-time">${formatTime(order.orderTime)}</span>
+        </div>
+        <span class="fw-bold">${formatMoney(order.totalPrice)}</span>
+      </div>
+
+      <div class="driver-card-address mt-2">
+        <div class="fw-semibold">${escapeHtml(order.customerName || "Khách hàng")}</div>
+        <div class="text-muted small">${escapeHtml(order.deliveryAddress || "Không có địa chỉ")}</div>
+      </div>
+
+      <div class="d-flex gap-2 mt-3">
+        <a href="tel:${escapeHtml(order.customerPhone || "")}" class="btn btn-outline-secondary btn-sm flex-fill">
+          Gọi ${escapeHtml(order.customerPhone || "")}
+        </a>
+        ${
+          mapsUrl
+            ? `<a href="${mapsUrl}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm flex-fill">Chỉ đường</a>`
+            : ""
+        }
+      </div>
+
+      <button type="button" class="btn-link-details mt-2" data-toggle-details="${order.id}">
+        Xem chi tiết món ăn
+      </button>
+      <div id="details-${order.id}" class="d-none mt-2 driver-card-details">
+        ${itemsHtml || '<div class="small text-muted">Không có món nào</div>'}
+        ${order.note ? `<div class="small text-muted mt-2">Ghi chú: ${escapeHtml(order.note)}</div>` : ""}
+      </div>
+
+      ${
+        order.status === "DELIVERING"
+          ? `<button type="button" class="btn btn-primary w-100 mt-3" data-confirm-order="${order.id}">
+               Xác nhận đã giao
+             </button>`
+          : `<div class="driver-card-done mt-3">✓ Đã giao thành công</div>`
+      }
+    </div>
+  `;
+}
+
+// ========================================
+// XÁC NHẬN GIAO HÀNG (PUT /api/orders/{id}/delivered?driverId=...)
+// ========================================
+async function confirmDelivered(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return;
+
+  if (!confirm(`Xác nhận đã giao thành công đơn #${orderId} cho khách "${order.customerName}"?`)) {
+    return;
+  }
+
+  try {
+    // driverId lấy trực tiếp từ order.driver.id của chính đơn này (xem ghi chú đầu file)
+    const response = await apiFetch(`/orders/${orderId}/delivered?driverId=${order.driver.id}`, {
+      method: "PUT",
+    });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Xác nhận giao hàng thất bại.");
+      return;
+    }
+
+    await loadMyOrders();
+    renderTabs();
+    renderOrderList();
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
+}
+
+// ========================================
+// KHỞI ĐỘNG TRANG
+// ========================================
+(async function init() {
+  const currentUser = requireAuth(["DRIVER"]);
+  if (!currentUser) return;
+  state.currentUser = currentUser;
+
+  document.getElementById("driverNameLabel").textContent = currentUser.username;
+  document.getElementById("logoutBtn").addEventListener("click", logout);
+
+  document.getElementById("tabDelivering").addEventListener("click", () => {
+    state.activeTab = "DELIVERING";
+    renderTabs();
+    renderOrderList();
+  });
+  document.getElementById("tabDelivered").addEventListener("click", () => {
+    state.activeTab = "DELIVERED";
+    renderTabs();
+    renderOrderList();
+  });
+  document.getElementById("refreshBtn").addEventListener("click", async () => {
+    await loadMyOrders();
+    renderTabs();
+    renderOrderList();
+  });
+
+  try {
+    await loadMyOrders();
+    renderTabs();
+    renderOrderList();
+  } catch (err) {
+    document.getElementById("orderList").innerHTML =
+      `<div class="alert alert-danger m-3">Không tải được đơn hàng: ${err.message}</div>`;
+  }
+})();

@@ -30,8 +30,10 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    // THÊM MỚI: cấu hình CORS cho phép frontend (domain khác) gọi API.
-    // TODO: đổi "http://localhost:3000" thành domain thật của frontend khi deploy production.
+    // GIỮ NGUYÊN: từ khi chuyển sang Thymeleaf (cùng origin với API), CORS không
+    // còn là điều kiện bắt buộc để JS gọi API nữa (browser không áp CORS cho
+    // request same-origin). Bean này vẫn để lại - vô hại, và vẫn hữu ích nếu sau
+    // này có ứng dụng khác (mobile app, domain khác) gọi thẳng vào API.
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
@@ -51,23 +53,32 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .cors(cors -> {}) // dùng bean corsConfigurationSource() ở trên
 
-            // THÊM MỚI: API xác thực hoàn toàn bằng JWT (stateless), không cần
-            // Spring Security tự tạo HttpSession, và không cần trang login/basic-auth mặc định.
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .formLogin(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable)
 
             .authorizeHttpRequests(auth -> auth
+                // THÊM MỚI (Bước 3 - chuyển sang Thymeleaf làm View Router):
+                // Các route VIEW chỉ trả về khung HTML rỗng, KHÔNG chứa dữ liệu
+                // nhạy cảm nào - toàn bộ dữ liệu thật vẫn phải qua /api/** có JWT
+                // mới lấy được. Vì vậy mở public các route này là an toàn; nếu
+                // không mở, Spring Security sẽ chặn ngay từ khi tải trang, JS
+                // trong trang thậm chí chưa kịp chạy để gắn Bearer token.
+                .requestMatchers(HttpMethod.GET,
+                    "/", "/login", "/register", "/dashboard", "/pos", "/menu", "/driver"
+                ).permitAll()
+
+                // THÊM MỚI: cho phép tải file tĩnh CSS/JS (nằm trong
+                // src/main/resources/static/). Không mở thì trình duyệt sẽ nhận
+                // 401 khi tải style.css / auth.js, giao diện vỡ hoàn toàn.
+                .requestMatchers("/css/**", "/js/**").permitAll()
+
                 // Vẫn mở cửa tự do cho API Login, Register và Swagger
                 .requestMatchers("/api/accounts/register", "/api/accounts/login", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
 
                 // Ai cũng có quyền xem danh sách sản phẩm và danh mục
                 .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**").permitAll()
 
-                // SỬA: JwtAuthenticationFilter gán quyền bằng account.getRole().name()
-                // (ví dụ "ADMIN"), KHÔNG có tiền tố "ROLE_". Trước đây code check cả
-                // "ADMIN" và "ROLE_ADMIN" là dư thừa vì "ROLE_ADMIN" không bao giờ được sinh ra.
-                // Giờ dùng thống nhất hasAuthority("ADMIN")/hasAuthority("DRIVER").
                 .requestMatchers(HttpMethod.PUT, "/api/accounts/*/role").hasAuthority("ADMIN")
 
                 .requestMatchers(HttpMethod.POST, "/api/products", "/api/products/**", "/api/categories", "/api/categories/**").hasAuthority("ADMIN")
@@ -77,13 +88,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/accounts", "/api/accounts/**").hasAuthority("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/accounts/**").hasAuthority("ADMIN")
 
-                // Đường dẫn dành riêng cho tài xế giao hàng
-                .requestMatchers("/api/orders/driver/**").hasAuthority("DRIVER")
+                .requestMatchers(HttpMethod.PUT, "/api/orders/*/assign-driver").hasAnyAuthority("ADMIN", "STAFF")
+                .requestMatchers(HttpMethod.PUT, "/api/orders/*/delivered").hasAuthority("DRIVER")
 
-                // TẤT CẢ các API còn lại đều PHẢI có Token hợp lệ mới được vào
+                // TẤT CẢ các API còn lại (bao gồm /api/orders, /api/tables...)
+                // đều PHẢI có Token hợp lệ mới được vào
                 .anyRequest().authenticated()
             )
-            // Lắp đặt trạm kiểm tra JWT
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

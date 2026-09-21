@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đăng ký - Quản lý Nhà hàng</title>
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="auth-page">
+  <div class="auth-wrapper">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="auth-brand-mark">Bếp &amp; Bàn</span>
+        <span class="auth-brand-sub">Hệ thống điều phối nhà hàng</span>
+      </div>
+
+      <h1 class="auth-title">Tạo tài khoản</h1>
+      <p class="auth-subtitle">
+        Tài khoản mới sẽ luôn ở quyền Khách hàng (CUSTOMER). Nhân viên và Quản trị
+        viên được cấp quyền riêng bởi Quản trị viên hệ thống.
+      </p>
+
+      <div id="alertBox" class="alert d-none" role="alert"></div>
+
+      <form id="registerForm" novalidate>
+        <div class="mb-3">
+          <label for="fullName" class="form-label">Họ và tên</label>
+          <input type="text" class="form-control" id="fullName" required />
+        </div>
+
+        <div class="mb-3">
+          <label for="phoneNumber" class="form-label">Số điện thoại</label>
+          <input type="tel" class="form-control" id="phoneNumber" required />
+        </div>
+
+        <div class="mb-3">
+          <label for="username" class="form-label">Tên đăng nhập</label>
+          <input type="text" class="form-control" id="username" autocomplete="username" required />
+        </div>
+
+        <div class="mb-3">
+          <label for="password" class="form-label">Mật khẩu</label>
+          <input
+            type="password"
+            class="form-control"
+            id="password"
+            autocomplete="new-password"
+            minlength="6"
+            required
+          />
+        </div>
+
+        <div class="mb-4">
+          <label for="confirmPassword" class="form-label">Nhập lại mật khẩu</label>
+          <input
+            type="password"
+            class="form-control"
+            id="confirmPassword"
+            autocomplete="new-password"
+            minlength="6"
+            required
+          />
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 auth-submit" id="submitBtn">
+          Đăng ký
+        </button>
+      </form>
+
+      <p class="auth-footer">
+        Đã có tài khoản? <a href="/login">Đăng nhập</a>
+      </p>
+    </div>
+  </div>
+
+  <script src="/js/auth.js"></script>
+  <script>
+    if (isLoggedIn() && !isTokenExpired()) {
+      redirectByRole(getCurrentUser().role);
+    }
+
+    const form = document.getElementById("registerForm");
+    const alertBox = document.getElementById("alertBox");
+    const submitBtn = document.getElementById("submitBtn");
+
+    function showAlert(message, type = "danger") {
+      alertBox.textContent = message;
+      alertBox.className = `alert alert-${type}`;
+    }
+
+    function hideAlert() {
+      alertBox.classList.add("d-none");
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert();
+
+      const fullName = document.getElementById("fullName").value.trim();
+      const phoneNumber = document.getElementById("phoneNumber").value.trim();
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      const confirmPassword = document.getElementById("confirmPassword").value;
+
+      if (!fullName || !phoneNumber || !username || !password) {
+        showAlert("Vui lòng điền đầy đủ tất cả các trường.");
+        return;
+      }
+      if (password.length < 6) {
+        showAlert("Mật khẩu phải có ít nhất 6 ký tự.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        showAlert("Mật khẩu nhập lại không khớp.");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Đang tạo tài khoản...";
+
+      try {
+        // LƯU Ý: Backend nhận thẳng entity Account, KHÔNG có field "role" hiệu lực -
+        // dù có gửi lên, Backend cũng ép cứng thành CUSTOMER (AccountService.register).
+        const response = await fetch(`${CONFIG.API_BASE_URL}/accounts/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password, fullName, phoneNumber }),
+        });
+
+        // Thành công -> JSON (Account, không có password). Thất bại -> text message lỗi.
+        const body = await readBody(response);
+
+        if (!response.ok) {
+          showAlert(typeof body === "string" ? body : "Đăng ký thất bại.");
+          return;
+        }
+
+        showAlert(
+          `Tạo tài khoản "${body.username}" thành công! Đang chuyển tới trang đăng nhập...`,
+          "success"
+        );
+        setTimeout(() => {
+          window.location.href = "/login";
+        }, 1200);
+      } catch (err) {
+        showAlert(
+          "Không thể kết nối tới máy chủ. Kiểm tra Backend đã chạy ở " +
+            CONFIG.API_BASE_URL +
+            " và cấu hình CORS chưa cho phép origin này."
+        );
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Đăng ký";
+      }
+    });
+  </script>
+</body>
+</html>

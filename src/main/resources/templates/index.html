@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đặt món - Bếp &amp; Bàn</title>
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="customer-page">
+  <nav class="navbar navbar-dark app-navbar">
+    <div class="container">
+      <span class="navbar-brand mb-0">Bếp &amp; Bàn</span>
+      <div class="d-flex align-items-center" id="authArea"></div>
+    </div>
+  </nav>
+
+  <header class="customer-hero">
+    <div class="container">
+      <h1>Đặt món, giao tận nơi</h1>
+      <p>Chọn món yêu thích, chúng tôi giao đến tận cửa nhà bạn.</p>
+    </div>
+  </header>
+
+  <main class="container py-4">
+    <div id="categoryTabs" class="category-tabs mb-3"></div>
+    <div id="productGrid" class="menu-grid"></div>
+  </main>
+
+  <!-- NÚT GIỎ HÀNG NỔI -->
+  <button
+    type="button"
+    class="cart-fab"
+    data-bs-toggle="offcanvas"
+    data-bs-target="#cartDrawer"
+  >
+    <span>Giỏ hàng (<span id="cartCount">0</span>)</span>
+    <span id="cartTotalLabel">0 đ</span>
+  </button>
+
+  <!-- OFFCANVAS: GIỎ HÀNG + FORM GIAO HÀNG -->
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="cartDrawer">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5">Giỏ hàng của bạn</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column">
+      <div id="cartDrawerList" class="mb-3"></div>
+      <div class="d-flex justify-content-between fw-semibold pt-2 mb-4 cart-total-row">
+        <span>Tạm tính</span>
+        <span id="cartDrawerSubtotal">0 đ</span>
+      </div>
+
+      <h3 class="h6 mb-2">Thông tin giao hàng</h3>
+      <div class="mb-2">
+        <label for="checkoutName" class="form-label small">Họ và tên</label>
+        <input type="text" class="form-control form-control-sm" id="checkoutName" />
+      </div>
+      <div class="mb-2">
+        <label for="checkoutPhone" class="form-label small">Số điện thoại</label>
+        <input type="tel" class="form-control form-control-sm" id="checkoutPhone" />
+      </div>
+      <div class="mb-2">
+        <label for="checkoutAddress" class="form-label small">Địa chỉ giao hàng</label>
+        <input type="text" class="form-control form-control-sm" id="checkoutAddress" />
+      </div>
+      <div class="mb-3">
+        <label for="checkoutNote" class="form-label small">Ghi chú (tuỳ chọn)</label>
+        <textarea class="form-control form-control-sm" id="checkoutNote" rows="2"></textarea>
+      </div>
+
+      <button type="button" class="btn btn-primary w-100 mt-auto" id="checkoutSubmitBtn">
+        Xác nhận đặt hàng
+      </button>
+      <p class="small text-muted mt-2 mb-0">
+        Cần đăng nhập bằng tài khoản Khách hàng để đặt hàng. Nếu chưa có tài khoản,
+        hệ thống sẽ đưa bạn sang trang đăng ký.
+      </p>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/customer.js"></script>
+</body>
+</html>

@@ -1,0 +1,355 @@
+/**
+ * customer.js
+ * Logic cho index.html (Phase 4 - Khách tự đặt Delivery).
+ * Yêu cầu js/auth.js đã được load trước file này.
+ *
+ * LƯU Ý QUAN TRỌNG VỀ BACKEND:
+ * - GET /api/products và /api/categories là public -> khách chưa đăng nhập vẫn
+ *   xem được menu bình thường.
+ * - POST /api/orders KHÔNG nằm trong danh sách permitAll của SecurityConfig,
+ *   nên rơi vào rule .anyRequest().authenticated() -> khách BẮT BUỘC phải đăng
+ *   nhập (có tài khoản CUSTOMER) mới đặt hàng được. Vì vậy nút "Đặt hàng" sẽ
+ *   kiểm tra đăng nhập trước, nếu chưa có sẽ điều hướng sang login.html rồi
+ *   quay lại đúng trang này sau khi đăng nhập thành công (xem postLoginRedirect
+ *   trong login.html).
+ * - Backend hiện KHÔNG có API "lấy thông tin tài khoản của chính mình", nên
+ *   Frontend không thể tự điền sẵn Họ tên/SĐT của khách từ tài khoản đã đăng
+ *   nhập - khách phải tự nhập lại ở form giao hàng mỗi lần đặt (có lưu tạm vào
+ *   localStorage để lần sau đỡ phải gõ lại).
+ */
+
+const CART_KEY = "restaurant_cart";
+const CUSTOMER_INFO_KEY = "restaurant_customer_info";
+
+const state = {
+  categories: [],
+  products: [],
+  selectedCategoryId: "ALL",
+  cart: [], // { productId, name, price, quantity }
+};
+
+let cartOffcanvas;
+
+function formatMoney(value) {
+  return Number(value || 0).toLocaleString("vi-VN") + " đ";
+}
+
+function escapeHtml(str) {
+  if (str == null) return "";
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+// ========================================
+// GIỎ HÀNG - LƯU TẠM Ở localStorage (khác token, khách vẫn giữ giỏ hàng
+// kể cả khi bị điều hướng sang trang đăng nhập rồi quay lại)
+// ========================================
+function loadCartFromStorage() {
+  try {
+    const raw = localStorage.getItem(CART_KEY);
+    state.cart = raw ? JSON.parse(raw) : [];
+  } catch (err) {
+    state.cart = [];
+  }
+}
+
+function saveCartToStorage() {
+  localStorage.setItem(CART_KEY, JSON.stringify(state.cart));
+}
+
+function loadSavedCustomerInfo() {
+  try {
+    const raw = localStorage.getItem(CUSTOMER_INFO_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveCustomerInfo(info) {
+  localStorage.setItem(CUSTOMER_INFO_KEY, JSON.stringify(info));
+}
+
+// ========================================
+// TẢI DỮ LIỆU MENU (PUBLIC - không cần token)
+// ========================================
+async function loadMenu() {
+  const [categoriesRes, productsRes] = await Promise.all([
+    fetch(`${CONFIG.API_BASE_URL}/categories`),
+    fetch(`${CONFIG.API_BASE_URL}/products`),
+  ]);
+  state.categories = await readBody(categoriesRes);
+  const allProducts = await readBody(productsRes);
+  // Khách chỉ nên thấy món đang bán
+  state.products = allProducts.filter((p) => p.status === "AVAILABLE");
+}
+
+// ========================================
+// NAVBAR: hiển thị theo trạng thái đăng nhập
+// ========================================
+function renderAuthArea() {
+  const container = document.getElementById("authArea");
+  if (isLoggedIn() && !isTokenExpired()) {
+    const user = getCurrentUser();
+    container.innerHTML = `
+      <span class="text-light small me-2">Xin chào, ${escapeHtml(user.username)}</span>
+      <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
+    `;
+    document.getElementById("logoutBtn").addEventListener("click", logout);
+  } else {
+    container.innerHTML = `
+      <a href="/login" class="btn btn-outline-light btn-sm me-2">Đăng nhập</a>
+      <a href="/register" class="btn btn-light btn-sm">Đăng ký</a>
+    `;
+  }
+}
+
+// ========================================
+// TABS DANH MỤC + LƯỚI MÓN ĂN
+// ========================================
+function renderCategoryTabs() {
+  const container = document.getElementById("categoryTabs");
+  const tabs = [{ id: "ALL", name: "Tất cả" }, ...state.categories];
+
+  container.innerHTML = tabs
+    .map(
+      (cat) => `
+      <button type="button"
+        class="category-tab ${state.selectedCategoryId === cat.id ? "category-tab--active" : ""}"
+        data-category-id="${cat.id}">
+        ${escapeHtml(cat.name)}
+      </button>`
+    )
+    .join("");
+
+  container.querySelectorAll(".category-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const raw = btn.dataset.categoryId;
+      state.selectedCategoryId = raw === "ALL" ? "ALL" : Number(raw);
+      renderCategoryTabs();
+      renderProductGrid();
+    });
+  });
+}
+
+function renderProductGrid() {
+  const container = document.getElementById("productGrid");
+  const filtered =
+    state.selectedCategoryId === "ALL"
+      ? state.products
+      : state.products.filter((p) => p.category && p.category.id === state.selectedCategoryId);
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<p class="text-muted">Chưa có món nào trong danh mục này.</p>`;
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((p) => {
+      const inCart = state.cart.find((i) => i.productId === p.id);
+      const imageBlock = p.imageUrl
+        ? `<img src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.name)}" class="menu-item-img" onerror="this.style.display='none'" />`
+        : `<div class="menu-item-img menu-item-img--placeholder">${escapeHtml(p.name.charAt(0))}</div>`;
+      return `
+      <div class="menu-item-card">
+        ${imageBlock}
+        <div class="menu-item-body">
+          <span class="menu-item-name">${escapeHtml(p.name)}</span>
+          <span class="menu-item-category">${escapeHtml(p.category?.name ?? "")}</span>
+          <div class="d-flex justify-content-between align-items-center mt-2">
+            <span class="menu-item-price">${formatMoney(p.price)}</span>
+            <button type="button" class="btn btn-sm add-to-cart-btn" data-product-id="${p.id}">
+              ${inCart ? `Đã thêm (${inCart.quantity})` : "Thêm vào giỏ"}
+            </button>
+          </div>
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  container.querySelectorAll(".add-to-cart-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const productId = Number(btn.dataset.productId);
+      const product = state.products.find((p) => p.id === productId);
+      addToCart(product);
+    });
+  });
+}
+
+// ========================================
+// GIỎ HÀNG
+// ========================================
+function addToCart(product) {
+  const existing = state.cart.find((i) => i.productId === product.id);
+  if (existing) {
+    existing.quantity += 1;
+  } else {
+    state.cart.push({ productId: product.id, name: product.name, price: product.price, quantity: 1 });
+  }
+  saveCartToStorage();
+  renderProductGrid();
+  renderCartBadge();
+  renderCartDrawer();
+}
+
+function changeQuantity(productId, delta) {
+  const item = state.cart.find((i) => i.productId === productId);
+  if (!item) return;
+  item.quantity += delta;
+  if (item.quantity <= 0) {
+    state.cart = state.cart.filter((i) => i.productId !== productId);
+  }
+  saveCartToStorage();
+  renderProductGrid();
+  renderCartBadge();
+  renderCartDrawer();
+}
+
+function cartSubtotal() {
+  return state.cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
+}
+
+function renderCartBadge() {
+  const count = state.cart.reduce((sum, i) => sum + i.quantity, 0);
+  document.getElementById("cartCount").textContent = count;
+  document.getElementById("cartTotalLabel").textContent = formatMoney(cartSubtotal());
+}
+
+function renderCartDrawer() {
+  const list = document.getElementById("cartDrawerList");
+
+  if (state.cart.length === 0) {
+    list.innerHTML = `<p class="text-muted">Giỏ hàng trống. Hãy chọn vài món ngon nhé!</p>`;
+  } else {
+    list.innerHTML = state.cart
+      .map(
+        (item) => `
+        <div class="cart-line">
+          <span class="cart-line-name">${escapeHtml(item.name)}</span>
+          <div class="cart-line-qty">
+            <button type="button" class="qty-btn" data-action="dec" data-product-id="${item.productId}">−</button>
+            <span>${item.quantity}</span>
+            <button type="button" class="qty-btn" data-action="inc" data-product-id="${item.productId}">+</button>
+          </div>
+          <span class="cart-line-price">${formatMoney(item.price * item.quantity)}</span>
+        </div>`
+      )
+      .join("");
+
+    list.querySelectorAll(".qty-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const productId = Number(btn.dataset.productId);
+        const delta = btn.dataset.action === "inc" ? 1 : -1;
+        changeQuantity(productId, delta);
+      });
+    });
+  }
+
+  document.getElementById("cartDrawerSubtotal").textContent = formatMoney(cartSubtotal());
+}
+
+// ========================================
+// ĐẶT HÀNG (POST /api/orders) - yêu cầu đăng nhập
+// ========================================
+async function submitOrder() {
+  if (state.cart.length === 0) {
+    alert("Giỏ hàng đang trống.");
+    return;
+  }
+
+  if (!isLoggedIn() || isTokenExpired()) {
+    if (
+      confirm(
+        "Bạn cần đăng nhập để đặt hàng. Chuyển sang trang đăng nhập ngay? (Giỏ hàng của bạn sẽ được giữ nguyên)"
+      )
+    ) {
+      sessionStorage.setItem("postLoginRedirect", "/");
+      window.location.href = "/login";
+    }
+    return;
+  }
+
+  const customerName = document.getElementById("checkoutName").value.trim();
+  const customerPhone = document.getElementById("checkoutPhone").value.trim();
+  const deliveryAddress = document.getElementById("checkoutAddress").value.trim();
+  const note = document.getElementById("checkoutNote").value.trim();
+
+  if (!customerName || !customerPhone || !deliveryAddress) {
+    alert("Vui lòng nhập đầy đủ Họ tên, Số điện thoại và Địa chỉ giao hàng.");
+    return;
+  }
+
+  saveCustomerInfo({ customerName, customerPhone, deliveryAddress });
+
+  const payload = {
+    orderType: "DELIVERY",
+    customerName,
+    customerPhone,
+    deliveryAddress,
+    note,
+    items: state.cart.map((item) => ({ productId: item.productId, quantity: item.quantity })),
+  };
+
+  const submitBtn = document.getElementById("checkoutSubmitBtn");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Đang gửi đơn...";
+
+  try {
+    const response = await apiFetch("/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Đặt hàng thất bại.");
+      return;
+    }
+
+    state.cart = [];
+    saveCartToStorage();
+    renderProductGrid();
+    renderCartBadge();
+    renderCartDrawer();
+    cartOffcanvas.hide();
+
+    alert(`Đặt hàng thành công! Mã đơn #${body.id}, tổng tiền ${formatMoney(body.totalPrice)}. Nhà hàng sẽ sớm giao hàng tới bạn.`);
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Xác nhận đặt hàng";
+  }
+}
+
+// ========================================
+// KHỞI ĐỘNG TRANG (không bắt buộc đăng nhập - khách xem menu tự do)
+// ========================================
+(async function init() {
+  loadCartFromStorage();
+  renderAuthArea();
+
+  cartOffcanvas = new bootstrap.Offcanvas(document.getElementById("cartDrawer"));
+
+  // Điền sẵn thông tin giao hàng đã lưu từ lần đặt trước (nếu có)
+  const savedInfo = loadSavedCustomerInfo();
+  if (savedInfo.customerName) document.getElementById("checkoutName").value = savedInfo.customerName;
+  if (savedInfo.customerPhone) document.getElementById("checkoutPhone").value = savedInfo.customerPhone;
+  if (savedInfo.deliveryAddress) document.getElementById("checkoutAddress").value = savedInfo.deliveryAddress;
+
+  document.getElementById("checkoutSubmitBtn").addEventListener("click", submitOrder);
+
+  try {
+    await loadMenu();
+    renderCategoryTabs();
+    renderProductGrid();
+    renderCartBadge();
+    renderCartDrawer();
+  } catch (err) {
+    document.getElementById("productGrid").innerHTML =
+      `<div class="alert alert-danger">Không tải được menu: ${err.message}</div>`;
+  }
+})();

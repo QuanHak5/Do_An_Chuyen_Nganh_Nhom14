@@ -1,0 +1,568 @@
+/* ========================================
+   Bảng màu & font dùng chung cho toàn hệ thống
+   ======================================== */
+:root {
+  --ink: #1f1b16;
+  --ember: #b3541e;
+  --ember-dark: #934315;
+  --cream: #faf6f0;
+  --line: #e4dccd;
+  --muted: #7a7168;
+}
+
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  background-color: var(--cream);
+}
+
+/* ---------- Trang Đăng nhập / Đăng ký ---------- */
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(179, 84, 30, 0.08), transparent 45%),
+    var(--cream);
+  padding: 24px;
+}
+
+.auth-wrapper {
+  width: 100%;
+  max-width: 420px;
+}
+
+.auth-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 40px 36px;
+  box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
+}
+
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 28px;
+}
+
+.auth-brand-mark {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ember-dark);
+}
+
+.auth-brand-sub {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.auth-title {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.auth-subtitle {
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin-bottom: 24px;
+}
+
+.auth-submit {
+  background-color: var(--ember);
+  border-color: var(--ember);
+  font-weight: 600;
+  padding: 10px 0;
+}
+
+.auth-submit:hover,
+.auth-submit:focus {
+  background-color: var(--ember-dark);
+  border-color: var(--ember-dark);
+}
+
+.auth-footer {
+  text-align: center;
+  margin-top: 24px;
+  margin-bottom: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.auth-footer a {
+  color: var(--ember-dark);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-footer a:hover {
+  text-decoration: underline;
+}
+
+.form-control:focus {
+  border-color: var(--ember);
+  box-shadow: 0 0 0 0.2rem rgba(179, 84, 30, 0.15);
+}
+
+.btn-primary {
+  background-color: var(--ember);
+  border-color: var(--ember);
+}
+
+.btn-primary:hover,
+.btn-primary:focus {
+  background-color: var(--ember-dark);
+  border-color: var(--ember-dark);
+}
+
+/* ---------- Thanh điều hướng nội bộ (dashboard, và các Phase sau) ---------- */
+.app-navbar {
+  background-color: var(--ink);
+}
+
+/* ---------- Phase 2: POS ---------- */
+.table-legend {
+  display: flex;
+  gap: 16px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+
+.legend-dot--free {
+  background-color: #4c9a6a;
+}
+
+.legend-dot--busy {
+  background-color: var(--ember);
+}
+
+.table-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.table-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.table-card:hover {
+  border-color: var(--ember);
+}
+
+.table-card--selected {
+  border-color: var(--ember-dark);
+  box-shadow: 0 0 0 1px var(--ember-dark);
+}
+
+.table-card-name {
+  font-weight: 700;
+}
+
+.table-card-capacity,
+.table-card-status {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.table-card--busy .table-card-total {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ember-dark);
+}
+
+.table-card--free .table-card-status {
+  color: #4c9a6a;
+}
+
+.order-panel {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 24px;
+  min-height: 400px;
+}
+
+.existing-order-box {
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 12px 14px;
+}
+
+.existing-order-total {
+  border-top: 1px dashed var(--line);
+}
+
+.category-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.category-tab {
+  border: 1px solid var(--line);
+  background: #ffffff;
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 0.82rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.category-tab--active {
+  background-color: var(--ember);
+  border-color: var(--ember);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px 4px 4px 0;
+}
+
+.product-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.product-tile:hover {
+  border-color: var(--ember);
+}
+
+.product-tile--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.product-tile-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.product-tile-price {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.product-tile-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 0.65rem;
+  background: #6c757d;
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.cart-box {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+}
+
+.cart-line {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+
+.cart-line-qty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qty-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: #fff;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cart-line-price {
+  font-weight: 600;
+  min-width: 80px;
+  text-align: right;
+}
+
+.cart-total-row {
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Phase 3: Quản lý Menu ---------- */
+.menu-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 12px;
+}
+
+.menu-card table th {
+  font-size: 0.78rem;
+  text-transform: none;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom-color: var(--line);
+}
+
+.menu-card table td {
+  border-bottom-color: var(--line);
+  font-size: 0.9rem;
+}
+
+/* ---------- Phase 4: Khách đặt hàng Delivery ---------- */
+.customer-hero {
+  background-color: var(--ink);
+  color: #fdf9f2;
+  padding: 48px 0 40px;
+}
+
+.customer-hero h1 {
+  font-size: 1.9rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.customer-hero p {
+  color: #cfc6b8;
+  margin-bottom: 0;
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.menu-item-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-item-img {
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  background-color: var(--line);
+}
+
+.menu-item-img--placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.menu-item-body {
+  padding: 14px;
+}
+
+.menu-item-name {
+  display: block;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.menu-item-category {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.menu-item-price {
+  font-weight: 700;
+  color: var(--ember-dark);
+}
+
+.add-to-cart-btn {
+  background-color: var(--ember);
+  border-color: var(--ember);
+  color: #fff;
+  font-size: 0.78rem;
+}
+
+.add-to-cart-btn:hover {
+  background-color: var(--ember-dark);
+  border-color: var(--ember-dark);
+  color: #fff;
+}
+
+.cart-fab {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1030;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background-color: var(--ink);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 14px 22px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  box-shadow: 0 4px 14px rgba(31, 27, 22, 0.25);
+}
+
+/* ---------- Phase 5: Driver App (mobile-first) ---------- */
+.driver-page {
+  background-color: var(--cream);
+  max-width: 520px;
+  margin: 0 auto;
+  min-height: 100vh;
+}
+
+.driver-navbar {
+  display: flex;
+}
+
+.driver-navbar .container-fluid {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.driver-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 14px 16px 0;
+  position: sticky;
+  top: 0;
+  background-color: var(--cream);
+  z-index: 10;
+}
+
+.tab-btn {
+  flex: 1;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 10px 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tab-btn--active {
+  background-color: var(--ember);
+  border-color: var(--ember);
+  color: #ffffff;
+}
+
+.tab-badge {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.3);
+  font-size: 0.72rem;
+}
+
+.driver-list {
+  padding: 14px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.driver-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 48px 16px;
+  font-size: 0.9rem;
+}
+
+.driver-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.driver-card-id {
+  font-weight: 700;
+  margin-right: 8px;
+}
+
+.driver-card-time {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.driver-card-address {
+  padding: 10px;
+  background: var(--cream);
+  border-radius: 6px;
+}
+
+.btn-link-details {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 0.8rem;
+  color: var(--ember-dark);
+  font-weight: 600;
+}
+
+.driver-card-details {
+  border-top: 1px dashed var(--line);
+  padding-top: 8px;
+}
+
+.driver-card-done {
+  text-align: center;
+  font-weight: 600;
+  color: #4c9a6a;
+  font-size: 0.88rem;
+}
