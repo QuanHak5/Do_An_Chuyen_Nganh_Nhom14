@@ -65,13 +65,14 @@ public class SecurityConfig {
                 // không mở, Spring Security sẽ chặn ngay từ khi tải trang, JS
                 // trong trang thậm chí chưa kịp chạy để gắn Bearer token.
                 .requestMatchers(HttpMethod.GET,
-                    "/", "/login", "/register", "/dashboard", "/pos", "/menu", "/driver"
+                    "/", "/login", "/register", "/dashboard", "/pos", "/menu", "/driver", "/admin/employees"
                 ).permitAll()
 
                 // THÊM MỚI: cho phép tải file tĩnh CSS/JS (nằm trong
                 // src/main/resources/static/). Không mở thì trình duyệt sẽ nhận
                 // 401 khi tải style.css / auth.js, giao diện vỡ hoàn toàn.
                 .requestMatchers("/css/**", "/js/**").permitAll()
+                .requestMatchers("/ws/**").permitAll()
 
                 // Vẫn mở cửa tự do cho API Login, Register và Swagger
                 .requestMatchers("/api/accounts/register", "/api/accounts/login", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
@@ -91,6 +92,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/orders/*/assign-driver").hasAnyAuthority("ADMIN", "STAFF")
                 .requestMatchers(HttpMethod.PUT, "/api/orders/*/delivered").hasAuthority("DRIVER")
 
+                .requestMatchers(HttpMethod.PUT, "/api/orders/*/status").hasAnyAuthority("ADMIN", "STAFF")
+
+                
+                .requestMatchers(HttpMethod.GET, "/api/payment/vnpay_return").permitAll()
                 // TẤT CẢ các API còn lại (bao gồm /api/orders, /api/tables...)
                 // đều PHẢI có Token hợp lệ mới được vào
                 .anyRequest().authenticated()

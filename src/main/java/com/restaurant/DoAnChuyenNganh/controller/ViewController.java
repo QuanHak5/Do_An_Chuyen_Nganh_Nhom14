@@ -51,4 +51,8 @@ public class ViewController {
     public String driver() {
         return "driver";
     }
+    @GetMapping("/admin/employees")
+    public String employees() {
+        return "employees"; // -> templates/employees.html
+    }
 }

@@ -146,6 +146,22 @@ async function readBody(response) {
   }
 }
 
+async function payWithVNPay(orderId) {
+  try {
+    const response = await apiFetch(`/payment/create_url?orderId=${orderId}`);
+    const paymentUrl = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof paymentUrl === "string" ? paymentUrl : "Không tạo được link thanh toán.");
+      return;
+    }
+
+    window.location.href = paymentUrl; // chuyển hẳn trình duyệt sang VNPay
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
+}
+
 // Điều hướng sau khi đăng nhập thành công, theo route Spring Boot (ViewController).
 // ĐÃ CẬP NHẬT: trước đây (Phase 1) tạm trỏ hết về "dashboard.html" vì các trang
 // đích chưa tồn tại. Giờ đủ 5 Phase, trỏ thẳng về đúng trang chức năng của từng role.
@@ -164,3 +180,4 @@ function redirectByRole(role) {
       break;
   }
 }
+
