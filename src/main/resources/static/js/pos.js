@@ -63,6 +63,8 @@ async function refreshOrdersAndTables() {
 // RENDER: LƯỚI SƠ ĐỒ BÀN
 // ========================================
 function renderTables() {
+  renderDeliveryOrders(); // độc lập với sơ đồ bàn - luôn cập nhật cùng lúc cho gọn
+
   const grid = document.getElementById("tableGrid");
   grid.innerHTML = "";
 
@@ -93,6 +95,46 @@ function renderTables() {
     card.addEventListener("click", () => selectTable(table.id));
     grid.appendChild(card);
   });
+}
+
+// Các trạng thái Delivery còn "đang xử lý" (chưa xong việc, còn cần liên lạc)
+const ACTIVE_DELIVERY_STATUSES = ["PENDING", "COOKING", "SERVED", "PAID", "DELIVERING"];
+
+/**
+ * Liệt kê đơn DELIVERY đang xử lý cho ADMIN/STAFF - đơn Delivery không gắn
+ * với bàn nào nên không thể hiện trong lưới bàn, cần khu vực riêng. Mỗi đơn
+ * có nút "Chat" mở phòng chat của đúng đơn đó (/chat?orderId=X) để liên lạc
+ * với khách và/hoặc tài xế đang giao đơn này.
+ */
+function renderDeliveryOrders() {
+  const container = document.getElementById("deliveryOrderList");
+  if (!container) return; // phòng khi pos.html chưa có khu vực này
+
+  const deliveryOrders = state.orders
+    .filter((o) => o.orderType === "DELIVERY" && ACTIVE_DELIVERY_STATUSES.includes(o.status))
+    .sort((a, b) => new Date(b.orderTime) - new Date(a.orderTime));
+
+  if (deliveryOrders.length === 0) {
+    container.innerHTML = `<p class="text-muted small">Không có đơn Delivery nào đang xử lý.</p>`;
+    return;
+  }
+
+  container.innerHTML = deliveryOrders
+    .map(
+      (o) => `
+      <div class="delivery-order-card">
+        <div class="d-flex justify-content-between align-items-start">
+          <span class="fw-semibold small">#${o.id} - ${escapeHtml(o.customerName || "Khách")}</span>
+          <span class="badge text-bg-secondary">${o.status}</span>
+        </div>
+        <div class="text-muted small">${escapeHtml(o.deliveryAddress || "")}</div>
+        <div class="d-flex justify-content-between align-items-center mt-2">
+          <span class="small fw-semibold">${formatMoney(o.totalPrice)}</span>
+          <a href="/chat?orderId=${o.id}" target="_blank" class="btn btn-outline-secondary btn-sm">Chat</a>
+        </div>
+      </div>`
+    )
+    .join("");
 }
 
 // ========================================
@@ -134,6 +176,7 @@ function renderOrderPanel() {
     </div>
 
     ${activeOrder ? renderExistingOrderBlock(activeOrder) : ""}
+    ${activeOrder ? renderPaymentSection(activeOrder) : ""}
 
     <div class="mb-3">
       <h3 class="h6 mb-2">Thêm món</h3>
@@ -157,6 +200,7 @@ function renderOrderPanel() {
   renderCategoryTabs();
   renderProductGrid();
   renderCart();
+  if (activeOrder) bindPaymentButtons(activeOrder);
 
   document.getElementById("submitOrderBtn").addEventListener("click", submitOrder);
 }
@@ -182,6 +226,86 @@ function renderExistingOrderBlock(order) {
       </div>
     </div>
   `;
+}
+
+// ========================================
+// THANH TOÁN cho đơn đang active của bàn - 2 lựa chọn: VNPay hoặc Tiền mặt.
+// Chỉ ADMIN/STAFF (2 role duy nhất được vào trang này - xem requireAuth ở init())
+// mới bấm được nút này, vì họ là người thực sự đứng thu tiền tại quầy/bàn.
+// ========================================
+function renderPaymentSection(order) {
+  return `
+    <div class="payment-section mb-3">
+      <h3 class="h6 mb-2">Thanh toán</h3>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-primary btn-sm flex-fill" id="payVnpayBtn">
+          VNPay
+        </button>
+        <button type="button" class="btn btn-outline-success btn-sm flex-fill" id="payCashBtn">
+          Tiền mặt
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function bindPaymentButtons(order) {
+  const vnpayBtn = document.getElementById("payVnpayBtn");
+  const cashBtn = document.getElementById("payCashBtn");
+  if (vnpayBtn) vnpayBtn.addEventListener("click", () => payWithVNPay(order.id));
+  if (cashBtn) cashBtn.addEventListener("click", () => markPaidCash(order.id, order.totalPrice));
+}
+
+/**
+ * Đánh dấu đã thanh toán TIỀN MẶT - gọi lại API PUT /api/orders/{id}/status?status=PAID
+ * đã có sẵn trong OrderController (không cần API riêng cho tiền mặt).
+ *
+ * QUAN TRỌNG: API này BẮT BUỘC phải khoá quyền ADMIN/STAFF trong SecurityConfig
+ * (xem ghi chú cuối cuộc trò chuyện) - nếu không, bất kỳ ai đăng nhập (kể cả
+ * CUSTOMER) cũng gọi được API này để tự đánh dấu đơn của mình "đã thanh toán"
+ * mà không thực sự trả tiền. Nút này hiện chỉ xuất hiện trên pos.html (đã
+ * requireAuth ADMIN/STAFF), nhưng đó chỉ là chặn ở giao diện - chặn thật sự
+ * phải nằm ở Backend.
+ */
+async function markPaidCash(orderId, totalPrice) {
+  if (!confirm(`Xác nhận đã nhận đủ ${formatMoney(totalPrice)} tiền mặt cho đơn #${orderId}?`)) {
+    return;
+  }
+
+  try {
+    const response = await apiFetch(`/orders/${orderId}/status?status=PAID`, { method: "PUT" });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Cập nhật trạng thái thất bại.");
+      return;
+    }
+
+    await refreshOrdersAndTables();
+    renderTables();
+    renderOrderPanel();
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
+}
+
+/**
+ * Thanh toán VNPay cho đơn hàng tại bàn - dùng lại đúng API create_url đã có.
+ */
+async function payWithVNPay(orderId) {
+  try {
+    const response = await apiFetch(`/payment/create_url?orderId=${orderId}`);
+    const paymentUrl = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof paymentUrl === "string" ? paymentUrl : "Không tạo được link thanh toán.");
+      return;
+    }
+
+    window.location.href = paymentUrl;
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
 }
 
 // ========================================
@@ -382,19 +506,23 @@ function escapeHtml(str) {
   const currentUser = requireAuth(["ADMIN", "STAFF"]);
   if (!currentUser) return;
 
-  document.getElementById("currentUserLabel").textContent =
-    `${currentUser.username} (${currentUser.role})`;
-  document.getElementById("logoutBtn").addEventListener("click", logout);
-
-  if (currentUser.role === "ADMIN") {
-    document.getElementById("menuLink").classList.remove("d-none");
-  }
-
   try {
+    document.getElementById("currentUserLabel").textContent =
+      `${currentUser.username} (${currentUser.role})`;
+    document.getElementById("logoutBtn").addEventListener("click", logout);
+
+    // Dùng ?. để trang vẫn chạy bình thường dù pos.html chưa có các thẻ link này
+    // (ví dụ đang dùng bản pos.html cũ) - trước đây thiếu thẻ là cả trang chết im lặng.
+    if (currentUser.role === "ADMIN") {
+      document.getElementById("menuLink")?.classList.remove("d-none");
+      document.getElementById("employeesLink")?.classList.remove("d-none");
+    }
+
     await loadAllData();
     renderTables();
     renderOrderPanel();
   } catch (err) {
+    console.error("Lỗi khởi động POS:", err);
     document.getElementById("tableGrid").innerHTML =
       `<div class="alert alert-danger">Không tải được dữ liệu: ${err.message}</div>`;
   }

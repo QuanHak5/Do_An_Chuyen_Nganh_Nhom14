@@ -316,13 +316,71 @@ async function submitOrder() {
     renderCartDrawer();
     cartOffcanvas.hide();
 
-    alert(`Đặt hàng thành công! Mã đơn #${body.id}, tổng tiền ${formatMoney(body.totalPrice)}. Nhà hàng sẽ sớm giao hàng tới bạn.`);
+    // Đơn hàng online CHỈ thanh toán qua VNPay - đơn đã tạo xong (trạng thái
+    // PENDING), giờ lấy link VNPay và chuyển hẳn trình duyệt sang đó.
+    await redirectToVNPay(body.id);
   } catch (err) {
     alert("Lỗi kết nối: " + err.message);
   } finally {
     submitBtn.disabled = false;
-    submitBtn.textContent = "Xác nhận đặt hàng";
+    submitBtn.textContent = "Đặt hàng & Thanh toán VNPay";
   }
+}
+
+async function redirectToVNPay(orderId) {
+  try {
+    const response = await apiFetch(`/payment/create_url?orderId=${orderId}`);
+    const paymentUrl = await readBody(response);
+
+    if (!response.ok) {
+      alert(
+        (typeof paymentUrl === "string" ? paymentUrl : "Không tạo được link thanh toán VNPay.") +
+        ` Đơn #${orderId} vẫn đã được tạo (chưa thanh toán) - vui lòng thử lại hoặc liên hệ nhà hàng.`
+      );
+      return;
+    }
+
+    window.location.href = paymentUrl;
+  } catch (err) {
+    alert(`Lỗi kết nối tới VNPay: ${err.message}. Đơn #${orderId} vẫn đã được tạo (chưa thanh toán).`);
+  }
+}
+
+/**
+ * Đọc kết quả VNPay redirect về ("/?paymentStatus=success&orderId=5" - do
+ * PaymentController.vnpayReturn() ở Backend sendRedirect tới), hiện thành 1
+ * banner (thay vì alert()) kèm nút "Chat với nhà hàng" - đây là LỐI VÀO
+ * CHÍNH để khách đặt online liên lạc real-time với ADMIN/STAFF và tài xế về
+ * đúng đơn hàng đó (dùng chung phòng chat "/topic/order.{orderId}").
+ */
+function showVNPayResultIfAny() {
+  const params = new URLSearchParams(window.location.search);
+  const status = params.get("paymentStatus");
+  const orderId = params.get("orderId");
+  if (!status) return;
+
+  const config = {
+    success: { alertClass: "alert-success", text: `Thanh toán VNPay thành công cho đơn #${orderId}!` },
+    failed: {
+      alertClass: "alert-danger",
+      text: `Thanh toán VNPay không thành công cho đơn #${orderId}. Đơn vẫn được giữ lại (chưa thanh toán).`,
+    },
+    error: { alertClass: "alert-warning", text: `Có lỗi khi xử lý kết quả thanh toán cho đơn #${orderId}.` },
+  };
+  const { alertClass, text } = config[status] || config.error;
+
+  const banner = document.getElementById("paymentResultBanner");
+  banner.innerHTML = `
+    <div class="alert ${alertClass} d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span>${text}</span>
+      <a href="/chat?orderId=${orderId}" target="_blank" class="btn btn-sm btn-outline-dark">
+        Chat với nhà hàng
+      </a>
+    </div>
+  `;
+
+  // Xoá query string khỏi URL để refresh trang không hiện lại banner
+  window.history.replaceState({}, "", window.location.pathname);
 }
 
 // ========================================
@@ -331,6 +389,7 @@ async function submitOrder() {
 (async function init() {
   loadCartFromStorage();
   renderAuthArea();
+  showVNPayResultIfAny();
 
   cartOffcanvas = new bootstrap.Offcanvas(document.getElementById("cartDrawer"));
 

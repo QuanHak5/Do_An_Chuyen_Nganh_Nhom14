@@ -51,8 +51,16 @@ public class ViewController {
     public String driver() {
         return "driver";
     }
+
     @GetMapping("/admin/employees")
     public String employees() {
-        return "employees"; // -> templates/employees.html
+        // -> templates/employees.html (Quản lý nhân viên - chỉ ADMIN)
+        return "employees";
+    }
+
+    @GetMapping("/chat")
+    public String chat() {
+        // -> templates/chat.html (Chat Box theo đơn hàng - dùng chung mọi role)
+        return "chat";
     }
 }

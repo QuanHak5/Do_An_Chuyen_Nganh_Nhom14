@@ -16,6 +16,7 @@
       <span class="navbar-brand mb-0">Bếp &amp; Bàn - POS</span>
       <div class="d-flex align-items-center gap-3">
         <a href="/menu" class="link-light small text-decoration-none d-none" id="menuLink">Quản lý Menu</a>
+        <a href="/admin/employees" class="link-light small text-decoration-none d-none" id="employeesLink">Quản lý nhân viên</a>
         <span class="text-light small" id="currentUserLabel"></span>
         <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
       </div>
@@ -32,6 +33,9 @@
           <span><span class="legend-dot legend-dot--busy"></span> Đang có đơn</span>
         </div>
         <div id="tableGrid" class="table-grid"></div>
+
+        <h2 class="h6 mt-4 mb-2">Đơn Delivery đang xử lý</h2>
+        <div id="deliveryOrderList" class="delivery-order-list"></div>
       </div>
 
       <!-- CỘT PHẢI: PANEL ĐẶT MÓN CHO BÀN ĐANG CHỌN -->

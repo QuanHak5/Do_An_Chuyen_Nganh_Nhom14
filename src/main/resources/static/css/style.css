@@ -196,6 +196,21 @@ body {
   color: #4c9a6a;
 }
 
+.delivery-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.delivery-order-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px 12px;
+}
+
 .order-panel {
   background: #ffffff;
   border: 1px solid var(--line);
@@ -213,6 +228,60 @@ body {
 
 .existing-order-total {
   border-top: 1px dashed var(--line);
+}
+
+.payment-section {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 12px 14px;
+}
+
+/* ---------- Chat Box (WebSocket/STOMP) ---------- */
+.chat-card {
+  max-width: 480px;
+  width: 100%;
+}
+
+.chat-messages {
+  height: 420px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-bubble {
+  max-width: 78%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.chat-bubble--mine {
+  background: var(--ember);
+  color: #fff;
+  align-self: flex-end;
+}
+
+.chat-bubble--theirs {
+  background: var(--line);
+  align-self: flex-start;
+}
+
+.chat-bubble-sender {
+  font-size: 0.7rem;
+  opacity: 0.8;
+  margin-bottom: 2px;
+}
+
+.chat-bubble-time {
+  margin-left: 4px;
+}
+
+.chat-bubble-content {
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .category-tabs {

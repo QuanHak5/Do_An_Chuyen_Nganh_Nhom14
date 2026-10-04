@@ -138,6 +138,7 @@ function renderOrderCard(order) {
             ? `<a href="${mapsUrl}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm flex-fill">Chỉ đường</a>`
             : ""
         }
+        <a href="/chat?orderId=${order.id}" target="_blank" class="btn btn-outline-secondary btn-sm flex-fill">Chat</a>
       </div>
 
       <button type="button" class="btn-link-details mt-2" data-toggle-details="${order.id}">

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat hỗ trợ - Bếp &amp; Bàn</title>
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/css/style.css" />
+  <!-- SockJS: giả lập WebSocket, tự fallback sang polling nếu mạng/trình duyệt chặn WS thuần -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.3.0/sockjs.js"></script>
+  <!-- stomp.js: thư viện STOMP client cổ điển, đúng API stompClient.connect()/.send()/.subscribe() -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+</head>
+<body>
+  <nav class="navbar navbar-dark app-navbar">
+    <div class="container-fluid">
+      <span class="navbar-brand mb-0">Bếp &amp; Bàn - Chat hỗ trợ</span>
+      <div class="d-flex align-items-center gap-3">
+        <a href="/pos" class="link-light small text-decoration-none">← Về POS</a>
+        <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container py-4 d-flex justify-content-center">
+    <div class="card chat-card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Đơn hàng #<span id="chatOrderId">-</span></span>
+        <span id="chatStatus" class="badge text-bg-secondary">Đang kết nối...</span>
+      </div>
+      <div id="chatMessages" class="card-body chat-messages"></div>
+      <div class="card-footer d-flex gap-2">
+        <input type="text" id="chatInput" class="form-control" placeholder="Nhập tin nhắn..." autocomplete="off" />
+        <button type="button" id="chatSendBtn" class="btn btn-primary">Gửi</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/auth.js"></script>
+  <script src="/js/chat.js"></script>
+</body>
+</html>

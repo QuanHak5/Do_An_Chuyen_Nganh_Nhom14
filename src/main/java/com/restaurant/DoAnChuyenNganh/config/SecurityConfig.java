@@ -65,17 +65,31 @@ public class SecurityConfig {
                 // không mở, Spring Security sẽ chặn ngay từ khi tải trang, JS
                 // trong trang thậm chí chưa kịp chạy để gắn Bearer token.
                 .requestMatchers(HttpMethod.GET,
-                    "/", "/login", "/register", "/dashboard", "/pos", "/menu", "/driver", "/admin/employees"
+                    "/", "/login", "/register", "/dashboard", "/pos", "/menu", "/driver",
+                    "/admin/employees", "/chat"
                 ).permitAll()
 
                 // THÊM MỚI: cho phép tải file tĩnh CSS/JS (nằm trong
                 // src/main/resources/static/). Không mở thì trình duyệt sẽ nhận
                 // 401 khi tải style.css / auth.js, giao diện vỡ hoàn toàn.
                 .requestMatchers("/css/**", "/js/**").permitAll()
+
+                // THÊM MỚI (Chat Box WebSocket): handshake SockJS ban đầu tới /ws/**
+                // KHÔNG mang theo Authorization header (JS chưa kịp gửi JWT ở bước
+                // này - JWT chỉ được gửi sau, trong frame STOMP CONNECT). Bảo mật
+                // thật của WebSocket nằm ở StompAuthChannelInterceptor, không phải
+                // ở đây - permitAll ở tầng HTTP là bắt buộc, không phải lỗ hổng.
                 .requestMatchers("/ws/**").permitAll()
 
                 // Vẫn mở cửa tự do cho API Login, Register và Swagger
                 .requestMatchers("/api/accounts/register", "/api/accounts/login", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
+
+                // THÊM MỚI: VNPay redirect trình duyệt khách thẳng về đây sau khi thanh
+                // toán - request này KHÔNG có header Authorization (browser tự điều
+                // hướng, không phải JS gọi qua apiFetch). Không mở permitAll thì API
+                // này luôn bị chặn 401/302, đơn hàng không bao giờ được cập nhật PAID.
+                // An toàn vì bảo mật thật nằm ở việc verify vnp_SecureHash bên trong.
+                .requestMatchers("/api/payment/vnpay_return").permitAll()
 
                 // Ai cũng có quyền xem danh sách sản phẩm và danh mục
                 .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**").permitAll()
@@ -92,10 +106,12 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/orders/*/assign-driver").hasAnyAuthority("ADMIN", "STAFF")
                 .requestMatchers(HttpMethod.PUT, "/api/orders/*/delivered").hasAuthority("DRIVER")
 
+                // THÊM MỚI: dùng cho nút "Tiền mặt" ở POS (đánh dấu PAID thủ công).
+                // Bắt buộc khoá ADMIN/STAFF - thiếu dòng này thì CUSTOMER cũng tự
+                // gọi được API này để đánh dấu đơn của mình "đã thanh toán" mà
+                // không thực sự trả tiền.
                 .requestMatchers(HttpMethod.PUT, "/api/orders/*/status").hasAnyAuthority("ADMIN", "STAFF")
 
-                
-                .requestMatchers(HttpMethod.GET, "/api/payment/vnpay_return").permitAll()
                 // TẤT CẢ các API còn lại (bao gồm /api/orders, /api/tables...)
                 // đều PHẢI có Token hợp lệ mới được vào
                 .anyRequest().authenticated()
