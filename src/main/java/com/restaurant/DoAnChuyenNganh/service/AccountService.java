@@ -62,6 +62,10 @@ public class AccountService {
     public List<Account> getAllAccounts() {
         return accountRepository.findAll();
     }
+        // Xem danh sách tài khoản theo Role - dùng cho dropdown "Gán tài xế" ở POS
+    public List<Account> getAccountsByRole(Role role) {
+        return accountRepository.findByRole(role);
+    }
 
     // Xem chi tiết 1 tài khoản theo ID
     public Account getAccountById(Integer id) {

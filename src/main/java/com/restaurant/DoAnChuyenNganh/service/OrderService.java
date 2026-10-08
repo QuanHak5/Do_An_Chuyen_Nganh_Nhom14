@@ -1,10 +1,14 @@
 package com.restaurant.DoAnChuyenNganh.service;
 
+import com.restaurant.DoAnChuyenNganh.config.SecurityUtils;
 import com.restaurant.DoAnChuyenNganh.dto.OrderRequest;
 import com.restaurant.DoAnChuyenNganh.entity.*;
 import com.restaurant.DoAnChuyenNganh.entity.enums.*;
 import com.restaurant.DoAnChuyenNganh.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,7 +29,22 @@ public class OrderService {
     @Autowired
     private DiningTableRepository diningTableRepository; 
 
+    // Tiêm công cụ gửi tin nhắn WebSocket
+    @Autowired
+    private SimpMessagingTemplate messagingTemplate;
+
+    // Hàm phát sóng tín hiệu cập nhật giao diện
+    private void notifyFrontend() {
+        messagingTemplate.convertAndSend("/topic/orders", "REFRESH");
+    }
+
     public List<Order> getAllOrders() {
+        String currentUsername = SecurityUtils.getCurrentUsername();
+        Account currentUser = accountRepository.findByUsername(currentUsername);
+
+        if (currentUser != null && currentUser.getRole() == Role.DRIVER) {
+            return orderRepository.findByDriverUsername(currentUsername);
+        }
         return orderRepository.findAll();
     }
 
@@ -33,7 +52,6 @@ public class OrderService {
     public Order createOrder(OrderRequest request) {
         Order order = null;
 
-        // Xử lý gộp đơn cho khách ăn tại quán
         if (request.getOrderType() == OrderType.DINE_IN && request.getTableId() != null) {
             List<OrderStatus> activeStatuses = Arrays.asList(OrderStatus.PENDING, OrderStatus.COOKING, OrderStatus.SERVED);
             Optional<Order> existingOrder = orderRepository.findFirstByDiningTableIdAndStatusIn(request.getTableId(), activeStatuses);
@@ -42,7 +60,6 @@ public class OrderService {
             }
         }
 
-        // Tạo đơn mới nếu không có hóa đơn cũ hoặc là đơn Delivery
         if (order == null) {
             order = new Order();
             order.setOrderType(request.getOrderType() != null ? request.getOrderType() : OrderType.DINE_IN);
@@ -53,6 +70,10 @@ public class OrderService {
             order.setTotalPrice(0.0);
             order.setOrderDetails(new ArrayList<>());
 
+            String currentUsername = SecurityUtils.getCurrentUsername();
+            Account currentAccount = accountRepository.findByUsername(currentUsername);
+            order.setCustomer(currentAccount);
+
             if (request.getTableId() != null) {
                 DiningTable table = diningTableRepository.findById(request.getTableId())
                         .orElseThrow(() -> new RuntimeException("Không tìm thấy bàn ID: " + request.getTableId()));
@@ -60,7 +81,6 @@ public class OrderService {
             }
         }
 
-        // Thêm món và cộng tiền
         if (request.getItems() != null) {
             for (OrderRequest.ItemRequest item : request.getItems()) {
                 if (item.getQuantity() <= 0) {
@@ -79,22 +99,39 @@ public class OrderService {
                 order.setTotalPrice(order.getTotalPrice() + (product.getPrice().doubleValue() * item.getQuantity()));
             }
         }
-        return orderRepository.save(order);
+        
+        Order savedOrder = orderRepository.save(order);
+        notifyFrontend(); // Báo cập nhật
+        return savedOrder;
+    }
+
+    public List<Order> getMyOrders() {
+        String currentUsername = SecurityUtils.getCurrentUsername();
+        return orderRepository.findByCustomerUsername(currentUsername);
+    }
+
+    public Page<Order> getAllOrdersForAdmin(Pageable pageable) {
+        return orderRepository.findAll(pageable);
     }
 
     public Order updateOrder(Order order) {
-        return orderRepository.save(order);
+        Order savedOrder = orderRepository.save(order);
+        notifyFrontend();
+        return savedOrder;
     }
 
     public void deleteOrder(Integer id) {
         orderRepository.deleteById(id);
+        notifyFrontend();
     }
 
     public Order updateOrderStatus(Integer orderId, OrderStatus newStatus) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
         order.setStatus(newStatus);
-        return orderRepository.save(order);
+        Order savedOrder = orderRepository.save(order);
+        notifyFrontend();
+        return savedOrder;
     }
 
     public Order assignDriverToOrder(Integer orderId, Integer driverId) {
@@ -108,7 +145,9 @@ public class OrderService {
         }
         order.setDriver(driver);
         order.setStatus(OrderStatus.DELIVERING);
-        return orderRepository.save(order);
+        Order savedOrder = orderRepository.save(order);
+        notifyFrontend();
+        return savedOrder;
     }
 
     public Order confirmDelivery(Integer orderId, Integer driverId) {
@@ -122,6 +161,12 @@ public class OrderService {
             throw new RuntimeException("Bạn không có quyền xác nhận đơn hàng của người khác!");
         }
         order.setStatus(OrderStatus.DELIVERED);
-        return orderRepository.save(order);
+        Order savedOrder = orderRepository.save(order);
+        notifyFrontend();
+        return savedOrder;
+    }
+    public List<Order> getCustomerOrders() {
+        String currentUsername = SecurityUtils.getCurrentUsername();
+        return orderRepository.findByCustomerUsername(currentUsername);
     }
 }

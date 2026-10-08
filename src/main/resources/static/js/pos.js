@@ -3,28 +3,31 @@
  * Logic cho pos.html (Phase 2). Yêu cầu js/auth.js đã được load trước file này.
  */
 
-// ========================================
-// STATE
-// ========================================
 const state = {
   tables: [],
   categories: [],
   products: [],
   orders: [],
+  drivers: [],
   selectedTableId: null,
   selectedCategoryId: "ALL",
-  cart: [], // { productId, name, price, quantity }
+  cart: [],
 };
 
-// Các trạng thái đơn được coi là "còn hoạt động / chưa thanh toán"
-// (phải khớp với activeStatuses trong OrderService.createOrder ở Backend)
 const ACTIVE_ORDER_STATUSES = ["PENDING", "COOKING", "SERVED"];
+const ACTIVE_DELIVERY_STATUSES = ["PENDING", "COOKING", "SERVED", "PAID", "DELIVERING"];
 
-// ========================================
-// TIỆN ÍCH
-// ========================================
 function formatMoney(value) {
   return Number(value || 0).toLocaleString("vi-VN") + " đ";
+}
+
+function escapeHtml(str) {
+  if (str == null) return "";
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
 function findActiveOrderForTable(tableId) {
@@ -36,21 +39,23 @@ function findActiveOrderForTable(tableId) {
   );
 }
 
-// ========================================
-// TẢI DỮ LIỆU
-// ========================================
 async function loadAllData() {
-  const [tablesRes, categoriesRes, productsRes, ordersRes] = await Promise.all([
+  const [tablesRes, categoriesRes, productsRes, ordersRes, driversRes] = await Promise.all([
     apiFetch("/tables"),
     apiFetch("/categories"),
     apiFetch("/products"),
     apiFetch("/orders"),
+    apiFetch("/accounts") // Thay đổi nếu bạn có API /accounts/drivers riêng
   ]);
 
   state.tables = await readBody(tablesRes);
   state.categories = await readBody(categoriesRes);
   state.products = await readBody(productsRes);
   state.orders = await readBody(ordersRes);
+  
+  // Lọc lấy danh sách tài xế từ bảng accounts
+  const allAccounts = await readBody(driversRes);
+  state.drivers = Array.isArray(allAccounts) ? allAccounts.filter(acc => acc.role === 'DRIVER') : [];
 }
 
 async function refreshOrdersAndTables() {
@@ -60,15 +65,16 @@ async function refreshOrdersAndTables() {
 }
 
 // ========================================
-// RENDER: LƯỚI SƠ ĐỒ BÀN
+// RENDER SƠ ĐỒ BÀN & ĐƠN DELIVERY
 // ========================================
 function renderTables() {
-  renderDeliveryOrders(); // độc lập với sơ đồ bàn - luôn cập nhật cùng lúc cho gọn
+  renderDeliveryOrders(); 
 
   const grid = document.getElementById("tableGrid");
+  if (!grid) return;
   grid.innerHTML = "";
 
-  if (state.tables.length === 0) {
+  if (!state.tables || state.tables.length === 0) {
     grid.innerHTML = `<p class="text-muted">Chưa có bàn nào. Vào phần quản trị để tạo bàn.</p>`;
     return;
   }
@@ -76,6 +82,7 @@ function renderTables() {
   state.tables.forEach((table) => {
     const activeOrder = findActiveOrderForTable(table.id);
     const isSelected = state.selectedTableId === table.id;
+    const capacity = (table.capacity !== null && table.capacity !== undefined) ? table.capacity : "-";
 
     const card = document.createElement("button");
     card.type = "button";
@@ -85,7 +92,7 @@ function renderTables() {
       (isSelected ? " table-card--selected" : "");
     card.innerHTML = `
       <span class="table-card-name">${escapeHtml(table.name)}</span>
-      <span class="table-card-capacity">${table.capacity ?? "-"} chỗ</span>
+      <span class="table-card-capacity">${capacity} chỗ</span>
       ${
         activeOrder
           ? `<span class="table-card-total">${formatMoney(activeOrder.totalPrice)}</span>`
@@ -97,18 +104,9 @@ function renderTables() {
   });
 }
 
-// Các trạng thái Delivery còn "đang xử lý" (chưa xong việc, còn cần liên lạc)
-const ACTIVE_DELIVERY_STATUSES = ["PENDING", "COOKING", "SERVED", "PAID", "DELIVERING"];
-
-/**
- * Liệt kê đơn DELIVERY đang xử lý cho ADMIN/STAFF - đơn Delivery không gắn
- * với bàn nào nên không thể hiện trong lưới bàn, cần khu vực riêng. Mỗi đơn
- * có nút "Chat" mở phòng chat của đúng đơn đó (/chat?orderId=X) để liên lạc
- * với khách và/hoặc tài xế đang giao đơn này.
- */
 function renderDeliveryOrders() {
   const container = document.getElementById("deliveryOrderList");
-  if (!container) return; // phòng khi pos.html chưa có khu vực này
+  if (!container) return;
 
   const deliveryOrders = state.orders
     .filter((o) => o.orderType === "DELIVERY" && ACTIVE_DELIVERY_STATUSES.includes(o.status))
@@ -122,23 +120,85 @@ function renderDeliveryOrders() {
   container.innerHTML = deliveryOrders
     .map(
       (o) => `
-      <div class="delivery-order-card">
+      <div class="delivery-order-card mb-2 p-2 border rounded bg-white">
         <div class="d-flex justify-content-between align-items-start">
           <span class="fw-semibold small">#${o.id} - ${escapeHtml(o.customerName || "Khách")}</span>
           <span class="badge text-bg-secondary">${o.status}</span>
         </div>
         <div class="text-muted small">${escapeHtml(o.deliveryAddress || "")}</div>
-        <div class="d-flex justify-content-between align-items-center mt-2">
-          <span class="small fw-semibold">${formatMoney(o.totalPrice)}</span>
-          <a href="/chat?orderId=${o.id}" target="_blank" class="btn btn-outline-secondary btn-sm">Chat</a>
+
+        ${renderDriverAssignBlock(o)}
+
+        <div class="d-flex justify-content-between align-items-center mt-2 border-top pt-2">
+          <span class="small fw-semibold text-danger">${formatMoney(o.totalPrice)}</span>
+          <div class="d-flex gap-2">
+             <button class="btn btn-outline-info btn-sm py-0" onclick="showOrderDetail(${o.id})">Chi tiết</button>
+             <a href="/chat?orderId=${o.id}&status=${o.status}" target="_blank" class="btn btn-outline-secondary btn-sm py-0">Chat</a>
+          </div>
         </div>
       </div>`
     )
     .join("");
+
+  container.querySelectorAll("[data-assign-order]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const orderId = Number(btn.dataset.assignOrder);
+      const select = container.querySelector(`select[data-driver-select="${orderId}"]`);
+      const driverId = Number(select.value);
+      if (!driverId) {
+        alert("Vui lòng chọn tài xế.");
+        return;
+      }
+      assignDriverToSelectedOrder(orderId, driverId);
+    });
+  });
+}
+
+function renderDriverAssignBlock(order) {
+  if (order.driver) {
+    return `<div class="mt-2 small text-success fw-bold">
+              Tài xế: ${escapeHtml(order.driver.fullName || order.driver.username)}
+            </div>`;
+  }
+  
+  const driverOptions = state.drivers
+    .map(d => `<option value="${d.id}">${escapeHtml(d.fullName || d.username)}</option>`)
+    .join("");
+
+  return `
+    <div class="mt-2 d-flex gap-2">
+      <select class="form-select form-select-sm" data-driver-select="${order.id}">
+        <option value="">-- Chọn tài xế --</option>
+        ${driverOptions}
+      </select>
+      <button class="btn btn-sm btn-primary text-nowrap py-0" data-assign-order="${order.id}">
+        Giao việc
+      </button>
+    </div>
+  `;
+}
+
+async function assignDriverToSelectedOrder(orderId, driverId) {
+  try {
+    const response = await apiFetch(`/orders/${orderId}/assign-driver?driverId=${driverId}`, {
+      method: "PUT",
+    });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Gán tài xế thất bại.");
+      return;
+    }
+
+    await refreshOrdersAndTables();
+    renderTables();
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
 }
 
 // ========================================
-// CHỌN BÀN
+// CHỌN BÀN & LÊN ĐƠN
 // ========================================
 function selectTable(tableId) {
   state.selectedTableId = tableId;
@@ -148,9 +208,6 @@ function selectTable(tableId) {
   renderOrderPanel();
 }
 
-// ========================================
-// RENDER: PANEL ĐẶT MÓN CHO BÀN ĐANG CHỌN
-// ========================================
 function renderOrderPanel() {
   const panel = document.getElementById("orderPanel");
   const table = state.tables.find((t) => t.id === state.selectedTableId);
@@ -189,7 +246,7 @@ function renderOrderPanel() {
       <div id="cartList"></div>
       <div class="d-flex justify-content-between align-items-center mt-2 pt-2 cart-total-row">
         <span class="fw-semibold">Tạm tính</span>
-        <span class="fw-bold" id="cartSubtotal">0 đ</span>
+        <span class="fw-bold fs-5 text-danger" id="cartSubtotal">0 đ</span>
       </div>
       <button type="button" class="btn btn-primary w-100 mt-3" id="submitOrderBtn">
         Gửi bếp${activeOrder ? " (gộp vào đơn hiện tại)" : ""}
@@ -217,32 +274,35 @@ function renderExistingOrderBlock(order) {
     .join("");
 
   return `
-    <div class="existing-order-box mb-3">
-      <div class="small text-muted mb-1">Món đã gửi bếp trước đó</div>
+    <div class="existing-order-box mb-3 bg-light p-3 rounded border">
+      <div class="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
+        <span class="small text-muted fw-bold">Món đã gửi bếp trước đó</span>
+        <button class="btn btn-sm btn-outline-primary py-0" onclick="showOrderDetail(${order.id})">Chi tiết đơn</button>
+      </div>
+      
       ${rows || '<div class="small text-muted">Chưa có món nào</div>'}
-      <div class="d-flex justify-content-between fw-semibold small pt-2 mt-1 existing-order-total">
+      
+      <div class="d-flex justify-content-between fw-bold small pt-2 mt-2 border-top">
         <span>Tổng hiện tại</span>
-        <span>${formatMoney(order.totalPrice)}</span>
+        <span class="text-danger">${formatMoney(order.totalPrice)}</span>
       </div>
     </div>
   `;
 }
 
 // ========================================
-// THANH TOÁN cho đơn đang active của bàn - 2 lựa chọn: VNPay hoặc Tiền mặt.
-// Chỉ ADMIN/STAFF (2 role duy nhất được vào trang này - xem requireAuth ở init())
-// mới bấm được nút này, vì họ là người thực sự đứng thu tiền tại quầy/bàn.
+// THANH TOÁN
 // ========================================
 function renderPaymentSection(order) {
   return `
-    <div class="payment-section mb-3">
-      <h3 class="h6 mb-2">Thanh toán</h3>
+    <div class="payment-section mb-4 p-3 bg-white rounded border border-warning">
+      <h3 class="h6 mb-2 text-warning fw-bold">Thanh toán</h3>
       <div class="d-flex gap-2">
-        <button type="button" class="btn btn-outline-primary btn-sm flex-fill" id="payVnpayBtn">
+        <button type="button" class="btn btn-outline-primary btn-sm flex-fill fw-bold" id="payVnpayBtn">
           VNPay
         </button>
-        <button type="button" class="btn btn-outline-success btn-sm flex-fill" id="payCashBtn">
-          Tiền mặt
+        <button type="button" class="btn btn-success btn-sm flex-fill fw-bold" id="payCashBtn">
+          Thu Tiền mặt
         </button>
       </div>
     </div>
@@ -256,42 +316,33 @@ function bindPaymentButtons(order) {
   if (cashBtn) cashBtn.addEventListener("click", () => markPaidCash(order.id, order.totalPrice));
 }
 
-/**
- * Đánh dấu đã thanh toán TIỀN MẶT - gọi lại API PUT /api/orders/{id}/status?status=PAID
- * đã có sẵn trong OrderController (không cần API riêng cho tiền mặt).
- *
- * QUAN TRỌNG: API này BẮT BUỘC phải khoá quyền ADMIN/STAFF trong SecurityConfig
- * (xem ghi chú cuối cuộc trò chuyện) - nếu không, bất kỳ ai đăng nhập (kể cả
- * CUSTOMER) cũng gọi được API này để tự đánh dấu đơn của mình "đã thanh toán"
- * mà không thực sự trả tiền. Nút này hiện chỉ xuất hiện trên pos.html (đã
- * requireAuth ADMIN/STAFF), nhưng đó chỉ là chặn ở giao diện - chặn thật sự
- * phải nằm ở Backend.
- */
 async function markPaidCash(orderId, totalPrice) {
-  if (!confirm(`Xác nhận đã nhận đủ ${formatMoney(totalPrice)} tiền mặt cho đơn #${orderId}?`)) {
+  if (!confirm(`Xác nhận đã thu đủ ${formatMoney(totalPrice)} tiền mặt cho đơn #${orderId}?`)) {
     return;
   }
 
   try {
-    const response = await apiFetch(`/orders/${orderId}/status?status=PAID`, { method: "PUT" });
+    // Lưu ý: Đảm bảo API này tồn tại bên OrderController của bạn
+    const response = await apiFetch(`/orders/${orderId}/pay-cash`, { method: "PUT" });
     const body = await readBody(response);
 
     if (!response.ok) {
-      alert(typeof body === "string" ? body : "Cập nhật trạng thái thất bại.");
+      alert(typeof body === "string" ? body : "Cập nhật trạng thái thanh toán thất bại.");
       return;
     }
 
     await refreshOrdersAndTables();
     renderTables();
+    
+    // Xóa lựa chọn bàn sau khi đã thanh toán xong
+    state.selectedTableId = null;
     renderOrderPanel();
+    alert("Thanh toán tiền mặt thành công!");
   } catch (err) {
     alert("Lỗi kết nối: " + err.message);
   }
 }
 
-/**
- * Thanh toán VNPay cho đơn hàng tại bàn - dùng lại đúng API create_url đã có.
- */
 async function payWithVNPay(orderId) {
   try {
     const response = await apiFetch(`/payment/create_url?orderId=${orderId}`);
@@ -309,7 +360,7 @@ async function payWithVNPay(orderId) {
 }
 
 // ========================================
-// TABS DANH MỤC (dùng field product.category do Backend đã sửa - Điểm 4)
+// MENU & CART
 // ========================================
 function renderCategoryTabs() {
   const container = document.getElementById("categoryTabs");
@@ -336,9 +387,6 @@ function renderCategoryTabs() {
   });
 }
 
-// ========================================
-// LƯỚI MÓN ĂN
-// ========================================
 function renderProductGrid() {
   const container = document.getElementById("productGrid");
   const filtered =
@@ -375,9 +423,6 @@ function renderProductGrid() {
   });
 }
 
-// ========================================
-// GIỎ HÀNG TẠM (chỉ tồn tại trên trình duyệt, chưa gửi API)
-// ========================================
 function addToCart(product) {
   const existing = state.cart.find((item) => item.productId === product.id);
   if (existing) {
@@ -417,7 +462,7 @@ function renderCart() {
     .map(
       (item) => `
       <div class="cart-line">
-        <span class="cart-line-name">${escapeHtml(item.name)}</span>
+        <span class="cart-line-name fw-semibold">${escapeHtml(item.name)}</span>
         <div class="cart-line-qty">
           <button type="button" class="qty-btn" data-action="dec" data-product-id="${item.productId}">−</button>
           <span>${item.quantity}</span>
@@ -440,10 +485,6 @@ function renderCart() {
   subtotalEl.textContent = formatMoney(subtotal);
 }
 
-// ========================================
-// GỬI ĐƠN (POST /api/orders) - Backend tự gộp vào đơn PENDING/COOKING/SERVED
-// của bàn nếu đã có, hoặc tạo đơn mới nếu bàn trống.
-// ========================================
 async function submitOrder() {
   if (state.cart.length === 0) {
     alert("Chưa chọn món nào để gửi.");
@@ -488,19 +529,80 @@ async function submitOrder() {
 }
 
 // ========================================
-// TIỆN ÍCH CHỐNG XSS KHI CHÈN TEXT VÀO innerHTML
+// HIỂN THỊ MODAL CHI TIẾT ĐƠN HÀNG
 // ========================================
-function escapeHtml(str) {
-  if (str == null) return "";
-  return String(str)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+function showOrderDetail(orderId) {
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+
+  document.getElementById('modalOrderId').textContent = `#${order.id}`;
+  document.getElementById('modalOrderStatus').textContent = order.status;
+  document.getElementById('modalOrderType').textContent = order.orderType === 'DELIVERY' ? 'Giao hàng' : 'Tại bàn';
+  document.getElementById('modalCustomerName').textContent = escapeHtml(order.customerName || 'Khách vãng lai');
+  document.getElementById('modalCustomerPhone').textContent = escapeHtml(order.customerPhone || 'Không có');
+  document.getElementById('modalOrderNote').textContent = escapeHtml(order.note || 'Không có');
+  document.getElementById('modalOrderDriver').textContent = order.driver ? escapeHtml(order.driver.fullName || order.driver.username) : 'Chưa phân công';
+
+  let addressInfo = "Không có thông tin";
+  if (order.orderType === 'DELIVERY') {
+      addressInfo = escapeHtml(order.deliveryAddress || 'Không ghi rõ địa chỉ');
+  } else if (order.diningTable) {
+      addressInfo = `Bàn: ${escapeHtml(order.diningTable.name)}`;
+  }
+  document.getElementById('modalOrderAddress').textContent = addressInfo;
+
+  const tbody = document.getElementById('modalOrderItems');
+  if (order.orderDetails && order.orderDetails.length > 0) {
+      tbody.innerHTML = order.orderDetails.map(d => `
+          <tr>
+              <td>${escapeHtml(d.product?.name || 'Món đã xóa')}</td>
+              <td class="text-center">${d.quantity}</td>
+              <td class="text-end">${formatMoney(d.price)}</td>
+              <td class="text-end fw-bold text-danger">${formatMoney(d.price * d.quantity)}</td>
+          </tr>
+      `).join("");
+  } else {
+      tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">Đơn hàng không có món nào.</td></tr>`;
+  }
+
+  document.getElementById('modalOrderTotal').textContent = formatMoney(order.totalPrice);
+
+  const modalElement = document.getElementById('orderDetailModal');
+  const bsModal = new bootstrap.Modal(modalElement);
+  bsModal.show();
 }
 
 // ========================================
-// KHỞI ĐỘNG TRANG
+// WEBSOCKET (STOMP)
+// ========================================
+let stompClient = null;
+
+function connectWebSocket() {
+  const socket = new SockJS('/ws');
+  stompClient = Stomp.over(socket);
+  stompClient.debug = null; 
+
+  const token = getToken(); // Đã dùng getToken() thay vì localStorage
+
+  stompClient.connect({ 'Authorization': 'Bearer ' + token }, function (frame) {
+    console.log('Đã kết nối WebSocket cập nhật đơn hàng.');
+
+    stompClient.subscribe('/topic/orders', async function (message) {
+      if (message.body === "REFRESH") {
+        await refreshOrdersAndTables();
+        renderTables();
+        if (state.selectedTableId) {
+            renderOrderPanel();
+        }
+      }
+    });
+  }, function(error) {
+    console.error("Lỗi WebSocket:", error);
+  });
+}
+
+// ========================================
+// KHỞI ĐỘNG
 // ========================================
 (async function init() {
   const currentUser = requireAuth(["ADMIN", "STAFF"]);
@@ -511,16 +613,25 @@ function escapeHtml(str) {
       `${currentUser.username} (${currentUser.role})`;
     document.getElementById("logoutBtn").addEventListener("click", logout);
 
-    // Dùng ?. để trang vẫn chạy bình thường dù pos.html chưa có các thẻ link này
-    // (ví dụ đang dùng bản pos.html cũ) - trước đây thiếu thẻ là cả trang chết im lặng.
     if (currentUser.role === "ADMIN") {
-      document.getElementById("menuLink")?.classList.remove("d-none");
-      document.getElementById("employeesLink")?.classList.remove("d-none");
+      const menuLink = document.getElementById("menuLink");
+      if (menuLink) menuLink.classList.remove("d-none");
+      
+      const employeesLink = document.getElementById("employeesLink");
+      if (employeesLink) employeesLink.classList.remove("d-none");
+    }
+
+    if (currentUser.role === "ADMIN" || currentUser.role === "STAFF") {
+      const ordersLink = document.getElementById("ordersLink");
+      if (ordersLink) ordersLink.classList.remove("d-none");
     }
 
     await loadAllData();
     renderTables();
     renderOrderPanel();
+
+    connectWebSocket();
+
   } catch (err) {
     console.error("Lỗi khởi động POS:", err);
     document.getElementById("tableGrid").innerHTML =

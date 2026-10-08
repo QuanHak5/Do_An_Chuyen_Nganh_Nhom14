@@ -50,6 +50,12 @@ public class Order {
     @JoinColumn(name = "driver_id", nullable = true)
     private Account driver;
 
+    // Liên kết tới Account để biết CHÍNH XÁC ai sở hữu đơn - thay vì chỉ dựa
+    // vào customerName (chuỗi text tự do, không đáng tin cậy).
+    @ManyToOne
+    @JoinColumn(name = "customer_id", nullable = true)
+    private Account customer;
+
     @Column(length = 500)
     private String note;
 
@@ -90,6 +96,9 @@ public class Order {
 
     public Account getDriver() { return driver; }
     public void setDriver(Account driver) { this.driver = driver; }
+
+    public Account getCustomer() { return customer; }
+    public void setCustomer(Account customer) { this.customer = customer; }
 
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }

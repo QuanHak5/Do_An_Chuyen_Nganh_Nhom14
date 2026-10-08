@@ -1,8 +1,11 @@
 package com.restaurant.DoAnChuyenNganh.repository;
 
 import com.restaurant.DoAnChuyenNganh.entity.Account;
+import com.restaurant.DoAnChuyenNganh.entity.enums.Role;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+
+import java.util.List;
 
 @Repository
 public interface AccountRepository extends JpaRepository<Account, Integer> {
@@ -12,4 +15,7 @@ public interface AccountRepository extends JpaRepository<Account, Integer> {
 
     // Kiểm tra xem username đã tồn tại chưa (Dùng cho chức năng Đăng ký)
     boolean existsByUsername(String username);
+
+    // Lấy danh sách tài khoản theo Role - dùng cho dropdown "Gán tài xế" ở POS
+    List<Account> findByRole(Role role);
 }

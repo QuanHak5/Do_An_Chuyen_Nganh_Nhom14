@@ -2,9 +2,11 @@ package com.restaurant.DoAnChuyenNganh.controller;
 
 import com.restaurant.DoAnChuyenNganh.dto.OrderRequest;
 import com.restaurant.DoAnChuyenNganh.entity.Order;
-import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatus;
 import com.restaurant.DoAnChuyenNganh.service.OrderService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,30 +18,32 @@ public class OrderController {
     @Autowired
     private OrderService orderService;
 
-    // API Lấy danh sách toàn bộ đơn hàng
+    @PreAuthorize("hasAuthority('CUSTOMER')")
+    @GetMapping("/customer")
+    public ResponseEntity<List<Order>> getCustomerOrders() {
+        return ResponseEntity.ok(orderService.getCustomerOrders());
+    }
+
+    @PreAuthorize("hasAnyAuthority('CUSTOMER', 'ADMIN', 'STAFF')")
+    @PostMapping
+    public ResponseEntity<Order> createOrder(@RequestBody OrderRequest request) {
+        Order order = orderService.createOrder(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(order);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'STAFF', 'DRIVER')")
     @GetMapping
     public List<Order> getAllOrders() {
         return orderService.getAllOrders();
     }
 
-    // API Đặt hàng (Lên đơn)
-    @PostMapping
-    public Order createOrder(@RequestBody OrderRequest request) {
-        return orderService.createOrder(request);
-    }
-
-    // API Cập nhật trạng thái đơn hàng
-    @PutMapping("/{id}/status")
-    public Order updateOrderStatus(@PathVariable Integer id, @RequestParam OrderStatus status) {
-        return orderService.updateOrderStatus(id, status);
-    }
-
-    // API Phân công tài xế
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'STAFF')")
     @PutMapping("/{id}/assign-driver")
     public Order assignDriver(@PathVariable Integer id, @RequestParam Integer driverId) {
         return orderService.assignDriverToOrder(id, driverId);
     }
-    // API Tài xế xác nhận giao hàng thành công
+
+    @PreAuthorize("hasAuthority('DRIVER')")
     @PutMapping("/{id}/delivered")
     public Order confirmDelivery(@PathVariable Integer id, @RequestParam Integer driverId) {
         return orderService.confirmDelivery(id, driverId);

@@ -63,4 +63,12 @@ public class ViewController {
         // -> templates/chat.html (Chat Box theo đơn hàng - dùng chung mọi role)
         return "chat";
     }
+    @GetMapping("/admin/orders")
+    public String adminOrders() {
+        return "admin-orders";
+    }
+    @GetMapping("/customer-orders")
+    public String customerOrders() {
+        return "customer-orders"; // Trả về file customer-orders.html
+    }
 }

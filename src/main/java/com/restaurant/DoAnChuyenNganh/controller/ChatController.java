@@ -5,15 +5,20 @@ import com.restaurant.DoAnChuyenNganh.entity.OrderChat;
 import com.restaurant.DoAnChuyenNganh.repository.AccountRepository;
 import com.restaurant.DoAnChuyenNganh.repository.OrderChatRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
 
-@Controller
+@RestController // Đổi thành RestController để phục vụ cả API tải lịch sử
 public class ChatController {
 
     @Autowired
@@ -25,23 +30,14 @@ public class ChatController {
     @Autowired
     private AccountRepository accountRepository;
 
-    /**
-     * Client gửi lên địa chỉ "/app/chat.send" (khớp applicationDestinationPrefixes
-     * ở WebSocketConfig). Tham số Principal do Spring TỰ ĐỘNG bơm vào, lấy từ
-     * accessor.setUser(...) mà StompAuthChannelInterceptor đã gắn lúc CONNECT -
-     * không cần và không nên nhận senderUsername/senderRole từ payload client
-     * gửi lên, vì client có thể tự sửa để giả mạo là người khác.
-     */
     @MessageMapping("/chat.send")
     public void handleChatMessage(@Payload ChatMessageRequest request, Principal principal) {
-        if (principal == null) return; // phòng thủ - lý thuyết không xảy ra vì CONNECT đã chặn ở Bước 2
+        if (principal == null) return; 
 
         String senderUsername = principal.getName();
         Account sender = accountRepository.findByUsername(senderUsername);
         if (sender == null) return;
 
-        // 1. LƯU DATABASE TRƯỚC KHI GỬI - không mất tin nhắn nếu client disconnect
-        //    ngay sau khi gửi, và dùng để load lại lịch sử chat sau này.
         OrderChat chatEntity = new OrderChat();
         chatEntity.setOrderId(request.getOrderId());
         chatEntity.setSenderUsername(senderUsername);
@@ -50,9 +46,6 @@ public class ChatController {
         chatEntity.setSentAt(LocalDateTime.now());
         orderChatRepository.save(chatEntity);
 
-        // 2. ĐỊNH TUYẾN: broadcast vào "phòng chat" riêng của đơn hàng này.
-        //    Mọi client (khách của đơn đó + Admin/Staff) đang subscribe đúng
-        //    "/topic/order.{orderId}" sẽ nhận tin nhắn theo thời gian thực.
         ChatMessageResponse payload = new ChatMessageResponse(
                 chatEntity.getId(), chatEntity.getOrderId(), chatEntity.getSenderUsername(),
                 chatEntity.getSenderRole(), chatEntity.getContent(), chatEntity.getSentAt()
@@ -60,8 +53,20 @@ public class ChatController {
         messagingTemplate.convertAndSend("/topic/order." + request.getOrderId(), payload);
     }
 
-    // ==== DTO nội bộ ====
+    // --- API MỚI: Trả về lịch sử chat của một đơn hàng ---
+    @GetMapping("/api/chat/history")
+    public ResponseEntity<List<ChatMessageResponse>> getChatHistory(@RequestParam Integer orderId) {
+        List<OrderChat> history = orderChatRepository.findByOrderIdOrderBySentAtAsc(orderId);
+        
+        List<ChatMessageResponse> response = history.stream().map(chat -> 
+            new ChatMessageResponse(chat.getId(), chat.getOrderId(), chat.getSenderUsername(),
+                                    chat.getSenderRole(), chat.getContent(), chat.getSentAt())
+        ).collect(Collectors.toList());
+        
+        return ResponseEntity.ok(response);
+    }
 
+    // ==== DTO nội bộ ====
     public static class ChatMessageRequest {
         private Integer orderId;
         private String content;

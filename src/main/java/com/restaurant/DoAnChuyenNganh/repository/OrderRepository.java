@@ -13,4 +13,10 @@ public interface OrderRepository extends JpaRepository<Order, Integer> {
     
     // Tìm đơn hàng chưa thanh toán của một bàn cụ thể
     Optional<Order> findFirstByDiningTableIdAndStatusIn(Integer tableId, List<OrderStatus> statuses);
+
+    // Lịch sử đơn hàng của 1 Account cụ thể (dùng cho getMyOrders)
+    List<Order> findByCustomerUsername(String username);
+
+    // TÌM ĐƠN HÀNG ĐƯỢC PHÂN CÔNG CHO TÀI XẾ
+    List<Order> findByDriverUsername(String username);
 }

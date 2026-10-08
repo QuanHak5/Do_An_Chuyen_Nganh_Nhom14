@@ -45,6 +45,12 @@ public class AccountController {
         }
     }
 
+    
+    // API lấy danh sách tài xế - dùng cho dropdown "Gán tài xế" ở POS (ADMIN lẫn STAFF)
+    @GetMapping("/drivers")
+    public ResponseEntity<?> getDrivers() {
+        return ResponseEntity.ok(accountService.getAccountsByRole(Role.DRIVER));
+    }
     // --- CÁC API MỚI THÊM VÀO ---
 
     // API Lấy danh sách tất cả tài khoản (Chỉ ADMIN)

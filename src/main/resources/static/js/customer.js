@@ -96,6 +96,7 @@ function renderAuthArea() {
     const user = getCurrentUser();
     container.innerHTML = `
       <span class="text-light small me-2">Xin chào, ${escapeHtml(user.username)}</span>
+      <a href="/customer-orders" class="btn btn-warning btn-sm me-2 fw-bold">Đơn của tôi</a>
       <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
     `;
     document.getElementById("logoutBtn").addEventListener("click", logout);

@@ -4,10 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>POS - Quản lý Nhà hàng</title>
-  <link
-    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-    rel="stylesheet"
-  />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -17,6 +14,8 @@
       <div class="d-flex align-items-center gap-3">
         <a href="/menu" class="link-light small text-decoration-none d-none" id="menuLink">Quản lý Menu</a>
         <a href="/admin/employees" class="link-light small text-decoration-none d-none" id="employeesLink">Quản lý nhân viên</a>
+        <a href="/admin/orders" class="link-light small text-decoration-none d-none" id="ordersLink">Quản lý Đơn hàng</a>
+        
         <span class="text-light small" id="currentUserLabel"></span>
         <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
       </div>
@@ -25,7 +24,6 @@
 
   <div class="container-fluid py-4">
     <div class="row g-4">
-      <!-- CỘT TRÁI: SƠ ĐỒ BÀN -->
       <div class="col-lg-5 col-xl-4">
         <h1 class="h5 mb-3">Sơ đồ bàn</h1>
         <div class="table-legend mb-3">
@@ -38,7 +36,6 @@
         <div id="deliveryOrderList" class="delivery-order-list"></div>
       </div>
 
-      <!-- CỘT PHẢI: PANEL ĐẶT MÓN CHO BÀN ĐANG CHỌN -->
       <div class="col-lg-7 col-xl-8">
         <div id="orderPanel" class="order-panel">
           <p class="text-muted">Chọn một bàn ở bên trái để bắt đầu lên đơn.</p>
@@ -47,6 +44,66 @@
     </div>
   </div>
 
+  <!-- MODAL CHI TIẾT ĐƠN HÀNG DÀNH CHO POS -->
+  <div class="modal fade" id="orderDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-dark text-white">
+          <h5 class="modal-title fw-bold">Chi tiết đơn hàng <span id="modalOrderId"></span></h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <div class="row mb-4 bg-light p-3 rounded">
+            <div class="col-md-6">
+              <p class="mb-2"><strong>Trạng thái:</strong> <span id="modalOrderStatus" class="badge bg-secondary"></span></p>
+              <p class="mb-2"><strong>Loại đơn:</strong> <span id="modalOrderType"></span></p>
+              <p class="mb-2"><strong>Tài xế:</strong> <span id="modalOrderDriver"></span></p>
+            </div>
+            <div class="col-md-6">
+              <p class="mb-2"><strong>Khách hàng:</strong> <span id="modalCustomerName"></span></p>
+              <p class="mb-2"><strong>Số điện thoại:</strong> <span id="modalCustomerPhone"></span></p>
+              <p class="mb-2"><strong>Địa chỉ / Bàn:</strong> <span id="modalOrderAddress"></span></p>
+            </div>
+            <div class="col-12 mt-2">
+              <p class="mb-0 text-danger"><strong>Ghi chú:</strong> <span id="modalOrderNote"></span></p>
+            </div>
+          </div>
+          
+          <h6 class="fw-bold mb-3 border-bottom pb-2">Danh sách món ăn</h6>
+          <div class="table-responsive">
+            <table class="table table-bordered align-middle">
+              <thead class="table-light text-center">
+                <tr>
+                  <th>Tên món</th>
+                  <th>Số lượng</th>
+                  <th>Đơn giá</th>
+                  <th>Thành tiền</th>
+                </tr>
+              </thead>
+              <tbody id="modalOrderItems">
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th colspan="3" class="text-end fw-bold">Tổng cộng:</th>
+                  <th class="text-end text-danger fs-5 fw-bold" id="modalOrderTotal"></th>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JS THƯ VIỆN BÊN THỨ 3 -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+  
+  <!-- JS LOGIC DỰ ÁN -->
   <script src="/js/auth.js"></script>
   <script src="/js/pos.js"></script>
 </body>
