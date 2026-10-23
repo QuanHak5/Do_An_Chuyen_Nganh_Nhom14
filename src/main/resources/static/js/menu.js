@@ -1,13 +1,12 @@
 /**
  * menu.js
- * Logic cho menu.html (Phase 3 - CRUD Category & Product, chỉ ADMIN).
- * Yêu cầu js/auth.js đã được load trước file này.
+ * Tích hợp Cloudinary Upload Image
  */
 
 const state = {
   categories: [],
   products: [],
-  editingCategoryId: null, // null = đang thêm mới
+  editingCategoryId: null,
   editingProductId: null,
 };
 
@@ -63,7 +62,7 @@ function renderCategoriesTable() {
       const productCount = state.products.filter((p) => p.category && p.category.id === cat.id).length;
       return `
       <tr>
-        <td>${escapeHtml(cat.name)}</td>
+        <td class="fw-semibold">${escapeHtml(cat.name)}</td>
         <td class="text-muted small">${productCount} món</td>
         <td class="text-end">
           <button class="btn btn-sm btn-outline-secondary me-1" data-action="edit-category" data-id="${cat.id}">Sửa</button>
@@ -139,11 +138,9 @@ async function deleteCategory(categoryId) {
   const cat = state.categories.find((c) => c.id === categoryId);
   const productCount = state.products.filter((p) => p.category && p.category.id === categoryId).length;
 
-  // CẢNH BÁO QUAN TRỌNG: Category.products dùng cascade = CascadeType.ALL ở Backend,
-  // nghĩa là xoá danh mục sẽ XOÁ LUÔN toàn bộ sản phẩm thuộc danh mục đó, không thể hoàn tác.
   const warning =
     productCount > 0
-      ? `Danh mục "${cat?.name}" đang có ${productCount} món ăn. XOÁ DANH MỤC SẼ XOÁ LUÔN TOÀN BỘ ${productCount} MÓN ĂN NÀY (Backend cấu hình cascade xoá). Bạn có chắc chắn muốn tiếp tục?`
+      ? `Danh mục "${cat?.name}" đang có ${productCount} món ăn. XOÁ DANH MỤC SẼ XOÁ LUÔN TOÀN BỘ ${productCount} MÓN ĂN NÀY. Bạn có chắc chắn?`
       : `Xoá danh mục "${cat?.name}"?`;
 
   if (!confirm(warning)) return;
@@ -168,7 +165,7 @@ function renderProductsTable() {
   const tbody = document.getElementById("productsTableBody");
 
   if (state.products.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="text-muted text-center py-3">Chưa có món ăn nào.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="text-muted text-center py-3">Chưa có món ăn nào.</td></tr>`;
     return;
   }
 
@@ -178,15 +175,21 @@ function renderProductsTable() {
         p.status === "AVAILABLE"
           ? '<span class="badge text-bg-success">Đang bán</span>'
           : '<span class="badge text-bg-secondary">Hết hàng</span>';
+          
+      const imgCell = p.imageUrl 
+        ? `<img src="${p.imageUrl}" style="width: 40px; height: 40px; object-fit: cover; border-radius: 4px;">`
+        : `<div class="bg-light text-muted d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; border-radius: 4px; font-size: 10px;">No IMG</div>`;
+
       return `
       <tr>
-        <td>${escapeHtml(p.name)}</td>
+        <td>${imgCell}</td>
+        <td class="fw-semibold">${escapeHtml(p.name)}</td>
         <td class="text-muted small">${escapeHtml(p.category?.name ?? "-")}</td>
         <td>${formatMoney(p.price)}</td>
         <td>${statusBadge}</td>
         <td class="text-end">
-          <button class="btn btn-sm btn-outline-secondary me-1" data-action="edit-product" data-id="${p.id}">Sửa</button>
-          <button class="btn btn-sm btn-outline-danger" data-action="delete-product" data-id="${p.id}">Xoá</button>
+          <button class="btn btn-sm btn-outline-secondary me-1 py-0" data-action="edit-product" data-id="${p.id}">Sửa</button>
+          <button class="btn btn-sm btn-outline-danger py-0" data-action="delete-product" data-id="${p.id}">Xoá</button>
         </td>
       </tr>`;
     })
@@ -208,6 +211,13 @@ function openProductModal(productId = null) {
 
   state.editingProductId = productId;
   const title = document.getElementById("productModalTitle");
+  const imgPreview = document.getElementById("imagePreview");
+  const uploadStatus = document.getElementById("uploadStatus");
+  const fileInput = document.getElementById("productImageFile");
+
+  // Reset form ảnh
+  fileInput.value = "";
+  uploadStatus.textContent = "";
 
   if (productId) {
     const p = state.products.find((x) => x.id === productId);
@@ -217,6 +227,14 @@ function openProductModal(productId = null) {
     document.getElementById("productImageUrl").value = p.imageUrl || "";
     document.getElementById("productStatus").value = p.status;
     document.getElementById("productCategoryId").value = p.category ? p.category.id : "";
+    
+    // Hiện ảnh cũ nếu có
+    if (p.imageUrl) {
+        imgPreview.src = p.imageUrl;
+        imgPreview.style.display = "inline-block";
+    } else {
+        imgPreview.style.display = "none";
+    }
   } else {
     title.textContent = "Thêm món ăn";
     document.getElementById("productName").value = "";
@@ -224,10 +242,56 @@ function openProductModal(productId = null) {
     document.getElementById("productImageUrl").value = "";
     document.getElementById("productStatus").value = "AVAILABLE";
     document.getElementById("productCategoryId").selectedIndex = 0;
+    
+    // Ẩn ảnh preview
+    imgPreview.style.display = "none";
+    imgPreview.src = "";
   }
 
   productModal.show();
 }
+
+// XỬ LÝ UPLOAD ẢNH LÊN CLOUDINARY
+document.getElementById('productImageFile').addEventListener('change', async function(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const statusText = document.getElementById('uploadStatus');
+    statusText.textContent = "Đang tải ảnh lên Cloudinary... Vui lòng chờ!";
+    statusText.className = "text-warning fw-bold d-block mt-2";
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+        // GỌI API UPLOAD (Bước 4 file Java bạn đã tạo)
+        const response = await fetch('/api/images/upload', {
+            method: 'POST',
+            body: formData 
+        });
+
+        if (response.ok) {
+            const imageUrl = await response.text(); 
+            
+            // Gán URL vào input ẩn để saveProduct đọc
+            document.getElementById('productImageUrl').value = imageUrl;
+            
+            // Hiện ảnh Preview 
+            const imgPreview = document.getElementById('imagePreview');
+            imgPreview.src = imageUrl;
+            imgPreview.style.display = "inline-block";
+
+            statusText.textContent = "Tải ảnh thành công!";
+            statusText.className = "text-success fw-bold d-block mt-2";
+        } else {
+            statusText.textContent = "Tải ảnh thất bại!";
+            statusText.className = "text-danger fw-bold d-block mt-2";
+        }
+    } catch (error) {
+        statusText.textContent = "Lỗi kết nối khi tải ảnh!";
+        statusText.className = "text-danger fw-bold d-block mt-2";
+    }
+});
 
 async function saveProduct() {
   const name = document.getElementById("productName").value.trim();
@@ -241,9 +305,6 @@ async function saveProduct() {
     return;
   }
 
-  // QUAN TRỌNG: API tạo/sửa món ăn dùng DTO ProductRequest, có field phẳng
-  // "categoryId" - KHÁC với dữ liệu đọc về từ GET /api/products (dùng object
-  // lồng "category": { id, name }). Không được gửi nhầm { category: { id } }.
   const payload = { name, price, imageUrl, status, categoryId };
 
   const isEditing = state.editingProductId != null;
@@ -293,8 +354,7 @@ async function deleteProduct(productId) {
   const currentUser = requireAuth(["ADMIN"]);
   if (!currentUser) return;
 
-  document.getElementById("currentUserLabel").textContent =
-    `${currentUser.username} (${currentUser.role})`;
+  document.getElementById("currentUserLabel").textContent = `${currentUser.username} (${currentUser.role})`;
   document.getElementById("logoutBtn").addEventListener("click", logout);
 
   categoryModal = new bootstrap.Modal(document.getElementById("categoryModal"));

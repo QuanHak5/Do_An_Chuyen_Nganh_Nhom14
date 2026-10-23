@@ -4,10 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quản lý Menu - Quản lý Nhà hàng</title>
-  <link
-    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-    rel="stylesheet"
-  />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -30,7 +27,7 @@
           <h1 class="h5 mb-0">Danh mục</h1>
           <button class="btn btn-primary btn-sm" id="addCategoryBtn">+ Thêm danh mục</button>
         </div>
-        <div class="table-responsive menu-card">
+        <div class="table-responsive menu-card bg-white p-3 rounded shadow-sm">
           <table class="table align-middle mb-0">
             <thead>
               <tr>
@@ -50,10 +47,11 @@
           <h1 class="h5 mb-0">Món ăn</h1>
           <button class="btn btn-primary btn-sm" id="addProductBtn">+ Thêm món ăn</button>
         </div>
-        <div class="table-responsive menu-card">
+        <div class="table-responsive menu-card bg-white p-3 rounded shadow-sm">
           <table class="table align-middle mb-0">
             <thead>
               <tr>
+                <th>Ảnh</th>
                 <th>Tên món</th>
                 <th>Danh mục</th>
                 <th>Giá</th>
@@ -88,7 +86,7 @@
     </div>
   </div>
 
-  <!-- MODAL: SẢN PHẨM -->
+  <!-- MODAL: SẢN PHẨM TÍCH HỢP CLOUDINARY -->
   <div class="modal fade" id="productModal" tabindex="-1">
     <div class="modal-dialog">
       <div class="modal-content">
@@ -98,30 +96,40 @@
         </div>
         <div class="modal-body">
           <div class="mb-3">
-            <label for="productName" class="form-label">Tên món</label>
+            <label for="productName" class="form-label fw-semibold">Tên món</label>
             <input type="text" class="form-control" id="productName" />
           </div>
           <div class="mb-3">
-            <label for="productCategoryId" class="form-label">Danh mục</label>
+            <label for="productCategoryId" class="form-label fw-semibold">Danh mục</label>
             <select class="form-select" id="productCategoryId"></select>
           </div>
           <div class="row">
             <div class="col-6 mb-3">
-              <label for="productPrice" class="form-label">Giá (đ)</label>
+              <label for="productPrice" class="form-label fw-semibold">Giá (đ)</label>
               <input type="number" min="0" step="1000" class="form-control" id="productPrice" />
             </div>
             <div class="col-6 mb-3">
-              <label for="productStatus" class="form-label">Trạng thái</label>
+              <label for="productStatus" class="form-label fw-semibold">Trạng thái</label>
               <select class="form-select" id="productStatus">
                 <option value="AVAILABLE">Đang bán</option>
                 <option value="OUT_OF_STOCK">Hết hàng</option>
               </select>
             </div>
           </div>
-          <div class="mb-1">
-            <label for="productImageUrl" class="form-label">Link ảnh (tuỳ chọn)</label>
-            <input type="text" class="form-control" id="productImageUrl" placeholder="https://..." />
+          
+          <!-- KHU VỰC UPLOAD ẢNH -->
+          <div class="mb-2 p-3 border rounded bg-light">
+            <label for="productImageFile" class="form-label fw-bold text-primary">Tải ảnh sản phẩm (Cloudinary)</label>
+            <input type="file" class="form-control form-control-sm" id="productImageFile" accept="image/*" />
+            <small id="uploadStatus" class="d-block mt-2"></small>
+            
+            <input type="hidden" id="productImageUrl" />
+            
+            <div class="mt-2 text-center">
+              <img id="imagePreview" src="" alt="Ảnh xem trước" style="height: 120px; display: none; object-fit: cover; border-radius: 8px; border: 1px solid #ccc;">
+            </div>
           </div>
+          
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Huỷ</button>

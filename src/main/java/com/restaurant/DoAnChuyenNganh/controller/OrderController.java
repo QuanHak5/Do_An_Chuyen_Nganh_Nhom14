@@ -48,4 +48,14 @@ public class OrderController {
     public Order confirmDelivery(@PathVariable Integer id, @RequestParam Integer driverId) {
         return orderService.confirmDelivery(id, driverId);
     }
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'STAFF')")
+    @PutMapping("/{id}/pay-cash")
+    public ResponseEntity<?> payOrderWithCash(@PathVariable Integer id) {
+        try {
+            Order order = orderService.payOrderWithCash(id);
+            return ResponseEntity.ok(order);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body("Lỗi thanh toán: " + e.getMessage());
+        }
+    }
 }

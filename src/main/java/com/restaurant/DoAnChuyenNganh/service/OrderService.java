@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatus;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -169,4 +170,15 @@ public class OrderService {
         String currentUsername = SecurityUtils.getCurrentUsername();
         return orderRepository.findByCustomerUsername(currentUsername);
     }
+    public Order payOrderWithCash(Integer orderId) {
+    // 1. Tìm đơn hàng
+    Order order = orderRepository.findById(orderId)
+            .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã #" + orderId));
+
+    // 2. Cập nhật trạng thái thành Đã thanh toán bằng chuẩn Enum
+    order.setStatus(OrderStatus.PAID); 
+
+    // 3. Lưu sự thay đổi xuống Database
+    return orderRepository.save(order);
+}
 }

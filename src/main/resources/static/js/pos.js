@@ -1,6 +1,7 @@
 /**
  * pos.js
- * Logic cho pos.html (Phase 2). Yêu cầu js/auth.js đã được load trước file này.
+ * Logic cho pos.html. 
+ * Đã tách luồng: Bấm vào bàn -> Chọn [Thêm món] hoặc [Thanh toán].
  */
 
 const state = {
@@ -12,6 +13,7 @@ const state = {
   selectedTableId: null,
   selectedCategoryId: "ALL",
   cart: [],
+  panelMode: "DEFAULT" // "DEFAULT" (Menu chọn), "ADD_ITEM" (Thêm món), "PAYMENT" (Thanh toán)
 };
 
 const ACTIVE_ORDER_STATUSES = ["PENDING", "COOKING", "SERVED"];
@@ -45,7 +47,7 @@ async function loadAllData() {
     apiFetch("/categories"),
     apiFetch("/products"),
     apiFetch("/orders"),
-    apiFetch("/accounts") // Thay đổi nếu bạn có API /accounts/drivers riêng
+    apiFetch("/accounts") 
   ]);
 
   state.tables = await readBody(tablesRes);
@@ -53,7 +55,6 @@ async function loadAllData() {
   state.products = await readBody(productsRes);
   state.orders = await readBody(ordersRes);
   
-  // Lọc lấy danh sách tài xế từ bảng accounts
   const allAccounts = await readBody(driversRes);
   state.drivers = Array.isArray(allAccounts) ? allAccounts.filter(acc => acc.role === 'DRIVER') : [];
 }
@@ -198,13 +199,19 @@ async function assignDriverToSelectedOrder(orderId, driverId) {
 }
 
 // ========================================
-// CHỌN BÀN & LÊN ĐƠN
+// ĐIỀU HƯỚNG BẢNG ĐIỀU KHIỂN (PANEL)
 // ========================================
 function selectTable(tableId) {
   state.selectedTableId = tableId;
   state.cart = [];
   state.selectedCategoryId = "ALL";
+  state.panelMode = "DEFAULT"; // Khôi phục về màn hình chọn chức năng
   renderTables();
+  renderOrderPanel();
+}
+
+function switchPanelMode(mode) {
+  state.panelMode = mode;
   renderOrderPanel();
 }
 
@@ -213,42 +220,76 @@ function renderOrderPanel() {
   const table = state.tables.find((t) => t.id === state.selectedTableId);
 
   if (!table) {
-    panel.innerHTML = `<p class="text-muted">Chọn một bàn ở bên trái để bắt đầu lên đơn.</p>`;
+    panel.innerHTML = `<p class="text-muted">Chọn một bàn ở bên trái để bắt đầu.</p>`;
     return;
   }
 
+  // Điều hướng dựa vào trạng thái PanelMode
+  if (state.panelMode === "ADD_ITEM") {
+    renderAddItemView(panel, table);
+  } else if (state.panelMode === "PAYMENT") {
+    renderPaymentView(panel, table);
+  } else {
+    renderTableOverview(panel, table);
+  }
+}
+
+// MÀN HÌNH 1: TỔNG QUAN BÀN (CHỌN THÊM MÓN HAY THANH TOÁN)
+function renderTableOverview(panel, table) {
   const activeOrder = findActiveOrderForTable(table.id);
 
   panel.innerHTML = `
-    <div class="d-flex justify-content-between align-items-start mb-3">
+    <div class="d-flex justify-content-between align-items-start mb-4">
       <div>
-        <h2 class="h5 mb-0">${escapeHtml(table.name)}</h2>
+        <h2 class="h4 mb-1 fw-bold">${escapeHtml(table.name)}</h2>
         <span class="text-muted small">${table.capacity ?? "-"} chỗ ngồi</span>
       </div>
       ${
         activeOrder
-          ? `<span class="badge text-bg-warning">Đang có đơn #${activeOrder.id}</span>`
-          : `<span class="badge text-bg-success">Bàn trống</span>`
+          ? `<span class="badge text-bg-warning fs-6">Đang có đơn #${activeOrder.id}</span>`
+          : `<span class="badge text-bg-success fs-6">Bàn trống</span>`
       }
     </div>
 
-    ${activeOrder ? renderExistingOrderBlock(activeOrder) : ""}
-    ${activeOrder ? renderPaymentSection(activeOrder) : ""}
+    <!-- CÁC NÚT ĐIỀU HƯỚNG CHÍNH -->
+    <div class="d-flex gap-3 mb-4">
+      <button class="btn btn-primary flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('ADD_ITEM')">
+         + Thêm món
+      </button>
+      ${activeOrder ? `
+      <button class="btn btn-warning flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('PAYMENT')">
+         $ Thanh toán
+      </button>` : ''}
+    </div>
+
+    <!-- HIỂN THỊ ĐƠN HIỆN TẠI NẾU CÓ -->
+    ${activeOrder ? renderExistingOrderBlock(activeOrder) : '<div class="alert alert-light border text-center text-muted">Bàn chưa có đơn hàng nào. Bấm "Thêm món" để tạo đơn.</div>'}
+  `;
+}
+
+// MÀN HÌNH 2: THÊM MÓN
+function renderAddItemView(panel, table) {
+  const activeOrder = findActiveOrderForTable(table.id);
+  
+  panel.innerHTML = `
+    <div class="d-flex align-items-center mb-3 pb-2 border-bottom">
+        <button class="btn btn-sm btn-outline-secondary me-3" onclick="switchPanelMode('DEFAULT')">← Quay lại bàn</button>
+        <h2 class="h5 mb-0 fw-bold">${escapeHtml(table.name)} <span class="text-primary">- Thêm món</span></h2>
+    </div>
 
     <div class="mb-3">
-      <h3 class="h6 mb-2">Thêm món</h3>
       <div id="categoryTabs" class="category-tabs mb-2"></div>
       <div id="productGrid" class="product-grid"></div>
     </div>
 
     <div class="cart-box">
-      <h3 class="h6 mb-2">Giỏ hàng tạm (chưa gửi)</h3>
+      <h3 class="h6 mb-2">Giỏ hàng tạm (chưa gửi bếp)</h3>
       <div id="cartList"></div>
       <div class="d-flex justify-content-between align-items-center mt-2 pt-2 cart-total-row">
         <span class="fw-semibold">Tạm tính</span>
         <span class="fw-bold fs-5 text-danger" id="cartSubtotal">0 đ</span>
       </div>
-      <button type="button" class="btn btn-primary w-100 mt-3" id="submitOrderBtn">
+      <button type="button" class="btn btn-primary w-100 mt-3 fw-bold" id="submitOrderBtn">
         Gửi bếp${activeOrder ? " (gộp vào đơn hiện tại)" : ""}
       </button>
     </div>
@@ -257,33 +298,66 @@ function renderOrderPanel() {
   renderCategoryTabs();
   renderProductGrid();
   renderCart();
-  if (activeOrder) bindPaymentButtons(activeOrder);
-
   document.getElementById("submitOrderBtn").addEventListener("click", submitOrder);
 }
 
+// MÀN HÌNH 3: THANH TOÁN
+function renderPaymentView(panel, table) {
+  const activeOrder = findActiveOrderForTable(table.id);
+  if (!activeOrder) {
+      switchPanelMode("DEFAULT");
+      return;
+  }
+
+  panel.innerHTML = `
+    <div class="d-flex align-items-center mb-3 pb-2 border-bottom">
+        <button class="btn btn-sm btn-outline-secondary me-3" onclick="switchPanelMode('DEFAULT')">← Quay lại bàn</button>
+        <h2 class="h5 mb-0 fw-bold">${escapeHtml(table.name)} <span class="text-warning">- Thanh toán</span></h2>
+    </div>
+
+    ${renderExistingOrderBlock(activeOrder)}
+    
+    <div class="payment-section mt-4 p-4 bg-white rounded border border-warning shadow-sm">
+      <h3 class="h5 mb-4 text-center text-warning fw-bold">Chọn phương thức thanh toán</h3>
+      <div class="d-flex flex-column gap-3">
+        <button type="button" class="btn btn-outline-primary py-3 fw-bold fs-6" id="payVnpayBtn">
+          Thanh toán qua VNPay
+        </button>
+        <button type="button" class="btn btn-success py-3 fw-bold fs-6" id="payCashBtn">
+          Thu Tiền mặt
+        </button>
+      </div>
+    </div>
+  `;
+
+  bindPaymentButtons(activeOrder);
+}
+
+// BLOCK HIỂN THỊ ĐƠN HÀNG CHUNG
 function renderExistingOrderBlock(order) {
   const rows = (order.orderDetails || [])
     .map(
       (d) => `
-      <div class="d-flex justify-content-between small py-1">
-        <span>${escapeHtml(d.product?.name ?? "Món đã xoá")} × ${d.quantity}</span>
+      <div class="d-flex justify-content-between small py-2 border-bottom">
+        <span>${escapeHtml(d.product?.name ?? "Món đã xoá")} <strong>× ${d.quantity}</strong></span>
         <span>${formatMoney(d.price * d.quantity)}</span>
       </div>`
     )
     .join("");
 
   return `
-    <div class="existing-order-box mb-3 bg-light p-3 rounded border">
-      <div class="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
-        <span class="small text-muted fw-bold">Món đã gửi bếp trước đó</span>
-        <button class="btn btn-sm btn-outline-primary py-0" onclick="showOrderDetail(${order.id})">Chi tiết đơn</button>
+    <div class="existing-order-box bg-light p-3 rounded border">
+      <div class="d-flex justify-content-between align-items-center mb-2 pb-2">
+        <span class="text-muted fw-bold">Danh sách món đã gọi</span>
+        <button class="btn btn-sm btn-outline-primary py-0" onclick="showOrderDetail(${order.id})">Chi tiết</button>
       </div>
       
-      ${rows || '<div class="small text-muted">Chưa có món nào</div>'}
+      <div style="max-height: 250px; overflow-y: auto;">
+        ${rows || '<div class="small text-muted">Chưa có món nào</div>'}
+      </div>
       
-      <div class="d-flex justify-content-between fw-bold small pt-2 mt-2 border-top">
-        <span>Tổng hiện tại</span>
+      <div class="d-flex justify-content-between fw-bold fs-5 pt-3 mt-2 border-top">
+        <span>Tổng cộng</span>
         <span class="text-danger">${formatMoney(order.totalPrice)}</span>
       </div>
     </div>
@@ -291,24 +365,8 @@ function renderExistingOrderBlock(order) {
 }
 
 // ========================================
-// THANH TOÁN
+// THANH TOÁN LOGIC
 // ========================================
-function renderPaymentSection(order) {
-  return `
-    <div class="payment-section mb-4 p-3 bg-white rounded border border-warning">
-      <h3 class="h6 mb-2 text-warning fw-bold">Thanh toán</h3>
-      <div class="d-flex gap-2">
-        <button type="button" class="btn btn-outline-primary btn-sm flex-fill fw-bold" id="payVnpayBtn">
-          VNPay
-        </button>
-        <button type="button" class="btn btn-success btn-sm flex-fill fw-bold" id="payCashBtn">
-          Thu Tiền mặt
-        </button>
-      </div>
-    </div>
-  `;
-}
-
 function bindPaymentButtons(order) {
   const vnpayBtn = document.getElementById("payVnpayBtn");
   const cashBtn = document.getElementById("payCashBtn");
@@ -322,7 +380,6 @@ async function markPaidCash(orderId, totalPrice) {
   }
 
   try {
-    // Lưu ý: Đảm bảo API này tồn tại bên OrderController của bạn
     const response = await apiFetch(`/orders/${orderId}/pay-cash`, { method: "PUT" });
     const body = await readBody(response);
 
@@ -332,10 +389,10 @@ async function markPaidCash(orderId, totalPrice) {
     }
 
     await refreshOrdersAndTables();
-    renderTables();
-    
-    // Xóa lựa chọn bàn sau khi đã thanh toán xong
+    // Quay lại màn hình chính của POS, bỏ chọn bàn
     state.selectedTableId = null;
+    state.panelMode = "DEFAULT";
+    renderTables();
     renderOrderPanel();
     alert("Thanh toán tiền mặt thành công!");
   } catch (err) {
@@ -360,7 +417,7 @@ async function payWithVNPay(orderId) {
 }
 
 // ========================================
-// MENU & CART
+// MENU & CART & HIỂN THỊ ẢNH
 // ========================================
 function renderCategoryTabs() {
   const container = document.getElementById("categoryTabs");
@@ -402,14 +459,21 @@ function renderProductGrid() {
   container.innerHTML = filtered
     .map((p) => {
       const outOfStock = p.status === "OUT_OF_STOCK";
+      const imgUrl = p.imageUrl ? p.imageUrl : 'https://via.placeholder.com/150?text=Chua+co+anh';
+      
       return `
       <button type="button"
-        class="product-tile ${outOfStock ? "product-tile--disabled" : ""}"
+        class="product-tile ${outOfStock ? "product-tile--disabled" : ""} p-2 d-flex flex-column align-items-center bg-white shadow-sm border"
         data-product-id="${p.id}"
+        style="border-radius: 8px; position: relative; overflow: hidden; min-height: 160px;"
         ${outOfStock ? "disabled" : ""}>
-        <span class="product-tile-name">${escapeHtml(p.name)}</span>
-        <span class="product-tile-price">${formatMoney(p.price)}</span>
-        ${outOfStock ? '<span class="product-tile-badge">Hết hàng</span>' : ""}
+        
+        <img src="${imgUrl}" alt="${escapeHtml(p.name)}" style="width: 100%; height: 90px; object-fit: cover; border-radius: 4px;">
+        
+        <span class="product-tile-name fw-semibold mt-2 text-truncate w-100" style="font-size: 0.9rem;">${escapeHtml(p.name)}</span>
+        <span class="product-tile-price text-danger small fw-bold">${formatMoney(p.price)}</span>
+        
+        ${outOfStock ? '<span class="product-tile-badge badge bg-secondary position-absolute top-0 end-0 m-1">Hết hàng</span>' : ""}
       </button>`;
     })
     .join("");
@@ -517,6 +581,7 @@ async function submitOrder() {
     }
 
     state.cart = [];
+    state.panelMode = "DEFAULT"; // Gửi bếp xong tự động quay về màn hình Bàn
     await refreshOrdersAndTables();
     renderTables();
     renderOrderPanel();
@@ -582,7 +647,7 @@ function connectWebSocket() {
   stompClient = Stomp.over(socket);
   stompClient.debug = null; 
 
-  const token = getToken(); // Đã dùng getToken() thay vì localStorage
+  const token = getToken();
 
   stompClient.connect({ 'Authorization': 'Bearer ' + token }, function (frame) {
     console.log('Đã kết nối WebSocket cập nhật đơn hàng.');

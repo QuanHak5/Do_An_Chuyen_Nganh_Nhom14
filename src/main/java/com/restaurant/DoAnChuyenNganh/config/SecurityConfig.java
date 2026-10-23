@@ -72,6 +72,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/accounts/register", "/api/accounts/login", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
                 .requestMatchers("/api/payment/vnpay_return").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/images/upload").permitAll() // <--- ĐÃ MỞ KHOÁ API TẢI ẢNH CLOUDINARY Ở ĐÂY
 
                 // 5. Phân quyền API Accounts
                 .requestMatchers(HttpMethod.PUT, "/api/accounts/*/role").hasAuthority("ADMIN")
