@@ -20,11 +20,16 @@
 
 const CART_KEY = "restaurant_cart";
 const CUSTOMER_INFO_KEY = "restaurant_customer_info";
+const DEFAULT_PRODUCT_IMAGE = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#faf6f0"/><circle cx="320" cy="200" r="126" fill="#fff" stroke="#e4dccd" stroke-width="12"/><circle cx="320" cy="200" r="92" fill="#f3e8d7"/><path d="M257 216c34-66 85-72 126-29-39 68-88 75-126 29Z" fill="#8d9d65"/><path d="M280 228c33-18 62-34 94-62" fill="none" stroke="#faf6f0" stroke-width="8" stroke-linecap="round"/><circle cx="360" cy="175" r="12" fill="#b3541e"/><circle cx="291" cy="188" r="9" fill="#d8a75d"/></svg>'
+);
 
 const state = {
   categories: [],
   products: [],
   selectedCategoryId: "ALL",
+  searchTerm: "",
+  sortOrder: "default",
   cart: [], // { productId, name, price, quantity }
 };
 
@@ -50,7 +55,10 @@ function escapeHtml(str) {
 function loadCartFromStorage() {
   try {
     const raw = localStorage.getItem(CART_KEY);
-    state.cart = raw ? JSON.parse(raw) : [];
+    const savedCart = raw ? JSON.parse(raw) : [];
+    state.cart = Array.isArray(savedCart) ? savedCart.filter((item) => item && item.productId != null &&
+      Number.isFinite(Number(item.price)) && Number(item.quantity) > 0)
+      .map((item) => ({ ...item, price: Number(item.price), quantity: Number(item.quantity) })) : [];
   } catch (err) {
     state.cart = [];
   }
@@ -81,10 +89,12 @@ async function loadMenu() {
     fetch(`${CONFIG.API_BASE_URL}/categories`),
     fetch(`${CONFIG.API_BASE_URL}/products`),
   ]);
-  state.categories = await readBody(categoriesRes);
+  const categories = await readBody(categoriesRes);
   const allProducts = await readBody(productsRes);
+  if (!categoriesRes.ok || !productsRes.ok) throw new Error("Máy chủ chưa thể tải thực đơn.");
+  state.categories = Array.isArray(categories) ? categories.filter((c) => c && c.id != null) : [];
   // Khách chỉ nên thấy món đang bán
-  state.products = allProducts.filter((p) => p.status === "AVAILABLE");
+  state.products = Array.isArray(allProducts) ? allProducts.filter((p) => p && p.status === "AVAILABLE") : [];
 }
 
 // ========================================
@@ -113,14 +123,14 @@ function renderAuthArea() {
 // ========================================
 function renderCategoryTabs() {
   const container = document.getElementById("categoryTabs");
-  const tabs = [{ id: "ALL", name: "Tất cả" }, ...state.categories];
+  const tabs = [{ id: "ALL", name: "Tất cả món ăn" }, ...state.categories];
 
   container.innerHTML = tabs
     .map(
       (cat) => `
       <button type="button"
         class="category-tab ${state.selectedCategoryId === cat.id ? "category-tab--active" : ""}"
-        data-category-id="${cat.id}">
+        data-category-id="${escapeHtml(cat.id)}">
         ${escapeHtml(cat.name)}
       </button>`
     )
@@ -138,22 +148,29 @@ function renderCategoryTabs() {
 
 function renderProductGrid() {
   const container = document.getElementById("productGrid");
-  const filtered =
+  let filtered =
     state.selectedCategoryId === "ALL"
       ? state.products
-      : state.products.filter((p) => p.category && p.category.id === state.selectedCategoryId);
+      : state.products.filter((p) => p.category && String(p.category.id) === String(state.selectedCategoryId));
+  if (state.searchTerm) {
+    filtered = filtered.filter((p) => String(p.name || "").toLocaleLowerCase("vi").includes(state.searchTerm));
+  }
+  if (state.sortOrder === "price-asc") filtered = [...filtered].sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+  if (state.sortOrder === "price-desc") filtered = [...filtered].sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
 
   if (filtered.length === 0) {
-    container.innerHTML = `<p class="text-muted">Chưa có món nào trong danh mục này.</p>`;
+    const hasProducts = state.products.length > 0;
+    container.innerHTML = `<p class="text-muted">${hasProducts ? "Không tìm thấy món phù hợp với lựa chọn của bạn." : "Hiện chưa có món ăn nào đang được phục vụ."}</p>`;
     return;
   }
 
   container.innerHTML = filtered
     .map((p) => {
       const inCart = state.cart.find((i) => i.productId === p.id);
-      const imageBlock = p.imageUrl
-        ? `<img src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.name)}" class="menu-item-img" onerror="this.style.display='none'" />`
-        : `<div class="menu-item-img menu-item-img--placeholder">${escapeHtml(p.name.charAt(0))}</div>`;
+      const safeImageUrl = typeof p.imageUrl === "string" && /^(https?:\/\/|\/)/i.test(p.imageUrl)
+        ? p.imageUrl
+        : DEFAULT_PRODUCT_IMAGE;
+      const imageBlock = `<img src="${escapeHtml(safeImageUrl)}" alt="${escapeHtml(p.name)}" class="menu-item-img" data-product-image-url="${escapeHtml(safeImageUrl)}" />`;
       return `
       <div class="menu-item-card">
         ${imageBlock}
@@ -178,12 +195,21 @@ function renderProductGrid() {
       addToCart(product);
     });
   });
+  container.querySelectorAll("img[data-product-image-url]").forEach((img) => {
+    img.addEventListener("error", () => {
+      if (img.dataset.fallbackApplied) return;
+      console.warn("Không tải được ảnh sản phẩm:", img.dataset.productImageUrl);
+      img.dataset.fallbackApplied = "true";
+      img.src = DEFAULT_PRODUCT_IMAGE;
+    }, { once: true });
+  });
 }
 
 // ========================================
 // GIỎ HÀNG
 // ========================================
 function addToCart(product) {
+  if (!product || product.id == null) return;
   const existing = state.cart.find((i) => i.productId === product.id);
   if (existing) {
     existing.quantity += 1;
@@ -373,8 +399,8 @@ function showVNPayResultIfAny() {
   const banner = document.getElementById("paymentResultBanner");
   banner.innerHTML = `
     <div class="alert ${alertClass} d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <span>${text}</span>
-      <a href="/chat?orderId=${orderId}" target="_blank" class="btn btn-sm btn-outline-dark">
+      <span>${escapeHtml(text)}</span>
+      <a href="/chat?orderId=${encodeURIComponent(orderId || "")}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-dark">
         Chat với nhà hàng
       </a>
     </div>
@@ -401,6 +427,14 @@ function showVNPayResultIfAny() {
   if (savedInfo.deliveryAddress) document.getElementById("checkoutAddress").value = savedInfo.deliveryAddress;
 
   document.getElementById("checkoutSubmitBtn").addEventListener("click", submitOrder);
+  document.getElementById("productSearch").addEventListener("input", (event) => {
+    state.searchTerm = event.target.value.trim().toLocaleLowerCase("vi");
+    renderProductGrid();
+  });
+  document.getElementById("productSort").addEventListener("change", (event) => {
+    state.sortOrder = event.target.value;
+    renderProductGrid();
+  });
 
   try {
     await loadMenu();
@@ -410,6 +444,6 @@ function showVNPayResultIfAny() {
     renderCartDrawer();
   } catch (err) {
     document.getElementById("productGrid").innerHTML =
-      `<div class="alert alert-danger">Không tải được menu: ${err.message}</div>`;
+      `<div class="alert alert-danger">${escapeHtml(`Không tải được thực đơn: ${err.message || "Vui lòng thử lại sau."}`)}</div>`;
   }
 })();

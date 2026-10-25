@@ -9,6 +9,7 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/customer-ui.css" />
 </head>
 <body class="customer-page">
   <nav class="navbar navbar-dark app-navbar">
@@ -28,8 +29,18 @@
   </header>
 
   <main class="container py-4">
+    <div class="customer-menu-controls mb-3">
+      <label class="visually-hidden" for="productSearch">Tìm món ăn</label>
+      <input type="search" id="productSearch" class="form-control" placeholder="Tìm món ăn..." autocomplete="off" />
+      <label class="visually-hidden" for="productSort">Sắp xếp món ăn</label>
+      <select id="productSort" class="form-select">
+        <option value="default">Mặc định</option>
+        <option value="price-asc">Giá tăng dần</option>
+        <option value="price-desc">Giá giảm dần</option>
+      </select>
+    </div>
     <div id="categoryTabs" class="category-tabs mb-3"></div>
-    <div id="productGrid" class="menu-grid"></div>
+    <div id="productGrid" class="menu-grid" aria-live="polite"><p class="text-muted">Đang tải thực đơn...</p></div>
   </main>
 
   <!-- NÚT GIỎ HÀNG NỔI -->

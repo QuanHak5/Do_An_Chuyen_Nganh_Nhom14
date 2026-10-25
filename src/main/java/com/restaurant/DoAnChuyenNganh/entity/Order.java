@@ -2,6 +2,7 @@ package com.restaurant.DoAnChuyenNganh.entity;
 
 
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatus;
+import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatusConverter;
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderType;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
@@ -18,7 +19,7 @@ public class Order {
     @Column(name = "order_time")
     private LocalDateTime orderTime = LocalDateTime.now();
 
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = OrderStatusConverter.class)
     @Column(nullable = false)
     private OrderStatus status = OrderStatus.PENDING;
 

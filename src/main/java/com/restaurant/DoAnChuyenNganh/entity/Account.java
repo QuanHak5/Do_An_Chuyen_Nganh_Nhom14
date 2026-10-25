@@ -2,6 +2,7 @@ package com.restaurant.DoAnChuyenNganh.entity;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.restaurant.DoAnChuyenNganh.entity.enums.Role;
+import com.restaurant.DoAnChuyenNganh.entity.enums.RoleConverter;
 import jakarta.persistence.*;
 
 @Entity
@@ -29,7 +30,7 @@ public class Account {
     @Column(name = "phone_number")
     private String phoneNumber;
 
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = RoleConverter.class)
     @Column(nullable = false)
     private Role role = Role.CUSTOMER;
 

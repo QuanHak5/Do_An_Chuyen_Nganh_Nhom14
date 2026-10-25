@@ -33,6 +33,7 @@ function setStatus(text, badgeClass) {
 // Render tin nhắn
 function appendMessage(chatMessage) {
   const container = document.getElementById("chatMessages");
+  const shouldFollowLatest = container.scrollHeight - container.scrollTop - container.clientHeight <= 56;
   const myUsername = getCurrentUser()?.username; 
   const isMine = chatMessage.senderUsername === myUsername;
 
@@ -46,7 +47,9 @@ function appendMessage(chatMessage) {
     <div class="chat-bubble-content">${escapeHtml(chatMessage.content)}</div>
   `;
   container.appendChild(bubble);
-  container.scrollTop = container.scrollHeight; 
+  if (shouldFollowLatest) {
+    requestAnimationFrame(() => container.scrollTo({ top: container.scrollHeight, behavior: "smooth" }));
+  }
 }
 
 // Lấy lịch sử nhắn tin cũ
@@ -57,6 +60,9 @@ async function loadChatHistory() {
     
     if (response.ok && Array.isArray(messages)) {
       messages.forEach(msg => appendMessage(msg));
+      // Lịch sử ban đầu luôn bắt đầu ở tin mới nhất; tin realtime sau đó chỉ
+      // kéo xuống nếu người dùng vẫn đang xem cuối cuộc trò chuyện.
+      container.scrollTop = container.scrollHeight;
     }
   } catch (err) {
     console.error("Lỗi tải lịch sử chat:", err);

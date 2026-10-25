@@ -18,6 +18,7 @@ const state = {
 
 const ACTIVE_ORDER_STATUSES = ["PENDING", "COOKING", "SERVED"];
 const ACTIVE_DELIVERY_STATUSES = ["PENDING", "COOKING", "SERVED", "PAID", "DELIVERING"];
+const DEFAULT_PRODUCT_IMAGE = "/images/products/product-placeholder.svg";
 
 function formatMoney(value) {
   return Number(value || 0).toLocaleString("vi-VN") + " đ";
@@ -30,6 +31,19 @@ function escapeHtml(str) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function apiErrorMessage(response, body, label) {
+  if (response.status === 401 || response.status === 403) return `${label}: phiên đăng nhập đã hết hạn hoặc tài khoản không có quyền truy cập.`;
+  if (response.status >= 500) return `${label}: máy chủ gặp lỗi (HTTP ${response.status}).`;
+  if (typeof body === "string" && body.trim() && !/<[a-z][\s\S]*>/i.test(body) && !/exception|stack trace/i.test(body)) return body.trim().slice(0, 180);
+  return `${label}: yêu cầu thất bại (HTTP ${response.status}).`;
+}
+
+function requireApiList(response, body, label) {
+  if (!response.ok) throw new Error(apiErrorMessage(response, body, label));
+  if (!Array.isArray(body)) throw new Error(`${label}: API trả dữ liệu sai định dạng, cần danh sách.`);
+  return body;
 }
 
 function findActiveOrderForTable(tableId) {
@@ -47,22 +61,32 @@ async function loadAllData() {
     apiFetch("/categories"),
     apiFetch("/products"),
     apiFetch("/orders"),
-    apiFetch("/accounts") 
+    apiFetch("/accounts/drivers")
   ]);
 
-  state.tables = await readBody(tablesRes);
-  state.categories = await readBody(categoriesRes);
-  state.products = await readBody(productsRes);
-  state.orders = await readBody(ordersRes);
-  
-  const allAccounts = await readBody(driversRes);
-  state.drivers = Array.isArray(allAccounts) ? allAccounts.filter(acc => acc.role === 'DRIVER') : [];
+  const [tablesBody, categoriesBody, productsBody, ordersBody, driversBody] = await Promise.all([
+    readBody(tablesRes), readBody(categoriesRes), readBody(productsRes), readBody(ordersRes), readBody(driversRes)
+  ]);
+  const tables = requireApiList(tablesRes, tablesBody, "Danh sách bàn");
+  const categories = requireApiList(categoriesRes, categoriesBody, "Danh sách danh mục");
+  const products = requireApiList(productsRes, productsBody, "Danh sách món ăn");
+  const orders = requireApiList(ordersRes, ordersBody, "Danh sách đơn hàng");
+  const drivers = requireApiList(driversRes, driversBody, "Danh sách tài xế");
+
+  state.tables = tables;
+  state.categories = categories;
+  state.products = products;
+  state.orders = orders;
+  state.drivers = drivers.filter((account) => account && account.role === "DRIVER");
 }
 
 async function refreshOrdersAndTables() {
   const [tablesRes, ordersRes] = await Promise.all([apiFetch("/tables"), apiFetch("/orders")]);
-  state.tables = await readBody(tablesRes);
-  state.orders = await readBody(ordersRes);
+  const [tablesBody, ordersBody] = await Promise.all([readBody(tablesRes), readBody(ordersRes)]);
+  const tables = requireApiList(tablesRes, tablesBody, "Danh sách bàn");
+  const orders = requireApiList(ordersRes, ordersBody, "Danh sách đơn hàng");
+  state.tables = tables;
+  state.orders = orders;
 }
 
 // ========================================
@@ -459,7 +483,9 @@ function renderProductGrid() {
   container.innerHTML = filtered
     .map((p) => {
       const outOfStock = p.status === "OUT_OF_STOCK";
-      const imgUrl = p.imageUrl ? p.imageUrl : 'https://via.placeholder.com/150?text=Chua+co+anh';
+      const imgUrl = typeof p.imageUrl === "string" && /^(https?:\/\/|\/)/i.test(p.imageUrl)
+        ? p.imageUrl
+        : DEFAULT_PRODUCT_IMAGE;
       
       return `
       <button type="button"
@@ -468,7 +494,7 @@ function renderProductGrid() {
         style="border-radius: 8px; position: relative; overflow: hidden; min-height: 160px;"
         ${outOfStock ? "disabled" : ""}>
         
-        <img src="${imgUrl}" alt="${escapeHtml(p.name)}" style="width: 100%; height: 90px; object-fit: cover; border-radius: 4px;">
+        <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(p.name)}" data-product-image-url="${escapeHtml(imgUrl)}" style="width: 100%; height: 90px; object-fit: cover; border-radius: 4px;">
         
         <span class="product-tile-name fw-semibold mt-2 text-truncate w-100" style="font-size: 0.9rem;">${escapeHtml(p.name)}</span>
         <span class="product-tile-price text-danger small fw-bold">${formatMoney(p.price)}</span>
@@ -477,6 +503,15 @@ function renderProductGrid() {
       </button>`;
     })
     .join("");
+
+  container.querySelectorAll("img[data-product-image-url]").forEach((image) => {
+    image.addEventListener("error", () => {
+      if (image.dataset.fallbackApplied) return;
+      console.warn("Không tải được ảnh sản phẩm:", image.dataset.productImageUrl);
+      image.dataset.fallbackApplied = "true";
+      image.src = DEFAULT_PRODUCT_IMAGE;
+    }, { once: true });
+  });
 
   container.querySelectorAll(".product-tile:not(.product-tile--disabled)").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -700,6 +735,6 @@ function connectWebSocket() {
   } catch (err) {
     console.error("Lỗi khởi động POS:", err);
     document.getElementById("tableGrid").innerHTML =
-      `<div class="alert alert-danger">Không tải được dữ liệu: ${err.message}</div>`;
+      `<div class="alert alert-danger">${escapeHtml(`Không tải được dữ liệu: ${err.message || "Vui lòng thử lại sau."}`)}</div>`;
   }
 })();
