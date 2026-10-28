@@ -1,217 +1,85 @@
-/**
- * admin-orders.js
- * Logic hiển thị và phân trang toàn bộ đơn hàng cho màn hình Quản trị.
- */
-
-let currentPage = 0;
-const pageSize = 10;
-let totalPages = 0;
-let currentOrders = []; // MỚI: Cần mảng này để lưu dữ liệu đang hiển thị, phục vụ cho nút Chi tiết
-
-// Các trạng thái đơn hàng để hiển thị trên Dropdown
-const STATUS_OPTIONS = [
-    { value: "PENDING", label: "Mới đặt" },
-    { value: "COOKING", label: "Đang nấu" },
-    { value: "SERVED", label: "Đã lên món" },
-    { value: "DELIVERING", label: "Đang giao" },
-    { value: "DELIVERED", label: "Đã giao" },
-    { value: "PAID", label: "Đã thanh toán" },
-    { value: "CANCELLED", label: "Đã hủy" }
+// Dữ liệu mẫu (Mock Data) giả lập API trả về từ database
+const ordersData = [
+    { id: 'ORD-2034', customer: 'Nguyễn Văn A', date: '28/10/2026', total: '1,250,000 đ', status: 'pending' },
+    { id: 'ORD-2035', customer: 'Trần Thị Bích', date: '28/10/2026', total: '4,500,000 đ', status: 'completed' },
+    { id: 'ORD-2036', customer: 'Lê Hoàng Phong', date: '27/10/2026', total: '850,000 đ', status: 'cancelled' },
+    { id: 'ORD-2037', customer: 'Phạm Minh Tâm', date: '26/10/2026', total: '3,200,000 đ', status: 'completed' },
+    { id: 'ORD-2038', customer: 'Công ty TNHH ABC', date: '25/10/2026', total: '12,000,000 đ', status: 'pending' }
 ];
 
-// Định dạng tiền tệ
-function formatMoney(value) {
-    return Number(value || 0).toLocaleString("vi-VN") + " đ";
-}
-
-// Định dạng ngày tháng
-function formatDateTime(isoString) {
-    if (!isoString) return "";
-    const d = new Date(isoString);
-    return d.toLocaleString("vi-VN", {
-        day: "2-digit", month: "2-digit", year: "numeric",
-        hour: "2-digit", minute: "2-digit"
-    });
-}
-
-function escapeHtml(str) {
-    if (str == null) return "";
-    return String(str).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-}
-
-// Tải danh sách đơn hàng có phân trang
-async function loadOrders(page = 0) {
-    const tbody = document.getElementById("ordersTableBody");
-    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Đang tải dữ liệu...</td></tr>`;
-
-    try {
-        const response = await apiFetch(`/admin/orders?page=${page}&size=${pageSize}&sort=orderTime,desc`);
-        const pageData = await readBody(response);
-
-        if (!response.ok) {
-            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Lỗi: ${pageData}</td></tr>`;
-            return;
-        }
-
-        currentPage = pageData.number;
-        totalPages = pageData.totalPages;
-        currentOrders = pageData.content; // Lưu lại để dùng cho Modal
-
-        renderTable(currentOrders);
-        renderPagination();
-    } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Lỗi kết nối: ${err.message}</td></tr>`;
+// Hàm format giao diện trạng thái (Badge)
+function getStatusBadge(status) {
+    switch (status) {
+        case 'pending': 
+            return '<span class="badge pending">Đang xử lý</span>';
+        case 'completed': 
+            return '<span class="badge completed">Hoàn thành</span>';
+        case 'cancelled': 
+            return '<span class="badge cancelled">Đã hủy</span>';
+        default: 
+            return '<span class="badge">Không xác định</span>';
     }
 }
 
-// Render dữ liệu ra bảng
-function renderTable(orders) {
-    const tbody = document.getElementById("ordersTableBody");
+// Hàm render dữ liệu ra bảng HTML
+function renderTable(data) {
+    const tbody = document.getElementById('ordersTableBody');
+    tbody.innerHTML = ''; // Xóa sạch dữ liệu cũ trước khi render lại
 
-    if (!orders || orders.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Chưa có đơn hàng nào.</td></tr>`;
+    if (data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 30px;">Không tìm thấy đơn hàng nào phù hợp.</td></tr>';
         return;
     }
 
-    tbody.innerHTML = orders.map(order => {
-        const typeBadge = order.orderType === "DELIVERY" 
-            ? `<span class="badge bg-info text-dark">Giao hàng</span>` 
-            : `<span class="badge bg-secondary">Tại bàn</span>`;
-            
-        const customerInfo = order.orderType === "DELIVERY"
-            ? `${escapeHtml(order.customerName || "Khách vô danh")}<br><small class="text-muted">${escapeHtml(order.customerPhone || "")}</small>`
-            : `${escapeHtml(order.diningTable?.name || "Bàn trống")}`;
-
-        return `
-        <tr>
-            <td class="fw-bold">#${order.id}</td>
-            <td>${formatDateTime(order.orderTime)}</td>
-            <td>${typeBadge}</td>
-            <td>${customerInfo}</td>
-            <td class="fw-semibold text-danger">${formatMoney(order.totalPrice)}</td>
+    data.forEach(order => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><strong>${order.id}</strong></td>
+            <td>${order.customer}</td>
+            <td>${order.date}</td>
+            <td><strong>${order.total}</strong></td>
+            <td>${getStatusBadge(order.status)}</td>
             <td>
-                <select class="form-select form-select-sm status-select" data-order-id="${order.id}">
-                    ${STATUS_OPTIONS.map(opt => `<option value="${opt.value}" ${order.status === opt.value ? "selected" : ""}>${opt.label}</option>`).join("")}
-                </select>
+                <button class="btn btn-view" onclick="viewOrderDetails('${order.id}')">Chi tiết</button>
+                <button class="btn btn-action" onclick="editOrder('${order.id}')">Sửa</button>
             </td>
-            <td class="text-end">
-                <button class="btn btn-outline-info btn-sm" onclick="showOrderDetail(${order.id})">Chi tiết</button>
-                <a href="/chat?orderId=${order.id}" target="_blank" class="btn btn-outline-secondary btn-sm">Chat</a>
-            </td>
-        </tr>`;
-    }).join("");
-
-    // Bắt sự kiện khi đổi trạng thái đơn
-    document.querySelectorAll(".status-select").forEach(select => {
-        select.addEventListener("change", async (e) => {
-            const orderId = e.target.dataset.orderId;
-            const newStatus = e.target.value;
-            await updateOrderStatus(orderId, newStatus);
-        });
+        `;
+        tbody.appendChild(tr);
     });
 }
 
-// Hiển thị Modal Chi tiết đơn hàng
-function showOrderDetail(orderId) {
-    const order = currentOrders.find(o => o.id === orderId);
-    if (!order) return;
-
-    document.getElementById('modalOrderId').textContent = `#${order.id}`;
-    document.getElementById('modalOrderStatus').textContent = order.status;
-    document.getElementById('modalOrderType').textContent = order.orderType === 'DELIVERY' ? 'Giao hàng' : 'Tại bàn';
-    document.getElementById('modalCustomerName').textContent = escapeHtml(order.customerName || 'Khách vãng lai');
-    document.getElementById('modalCustomerPhone').textContent = escapeHtml(order.customerPhone || 'Không có');
-    document.getElementById('modalOrderNote').textContent = escapeHtml(order.note || 'Không có');
-    document.getElementById('modalOrderDriver').textContent = order.driver ? escapeHtml(order.driver.fullName || order.driver.username) : 'Chưa phân công';
-
-    let addressInfo = "Không có thông tin";
-    if (order.orderType === 'DELIVERY') {
-        addressInfo = escapeHtml(order.deliveryAddress || 'Không ghi rõ địa chỉ');
-    } else if (order.diningTable) {
-        addressInfo = `Bàn: ${escapeHtml(order.diningTable.name)}`;
-    }
-    document.getElementById('modalOrderAddress').textContent = addressInfo;
-
-    const tbody = document.getElementById('modalOrderItems');
-    if (order.orderDetails && order.orderDetails.length > 0) {
-        tbody.innerHTML = order.orderDetails.map(d => `
-            <tr>
-                <td>${escapeHtml(d.product?.name || 'Món đã xóa')}</td>
-                <td class="text-center">${d.quantity}</td>
-                <td class="text-end">${formatMoney(d.price)}</td>
-                <td class="text-end fw-bold text-danger">${formatMoney(d.price * d.quantity)}</td>
-            </tr>
-        `).join("");
-    } else {
-        tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">Đơn hàng không có món nào.</td></tr>`;
-    }
-
-    document.getElementById('modalOrderTotal').textContent = formatMoney(order.totalPrice);
-
-    // Bật Modal
-    const modalElement = document.getElementById('orderDetailModal');
-    let bsModal = bootstrap.Modal.getInstance(modalElement);
-    if (!bsModal) {
-        bsModal = new bootstrap.Modal(modalElement);
-    }
-    bsModal.show();
+// Hàm xử lý tìm kiếm (Live Search)
+function handleSearch(event) {
+    const keyword = event.target.value.toLowerCase().trim();
+    
+    // Lọc dữ liệu theo Mã Đơn hoặc Tên Khách hàng
+    const filteredData = ordersData.filter(order => 
+        order.id.toLowerCase().includes(keyword) || 
+        order.customer.toLowerCase().includes(keyword)
+    );
+    
+    // Render lại bảng với dữ liệu đã lọc
+    renderTable(filteredData);
 }
 
-// Cập nhật trạng thái qua API
-async function updateOrderStatus(orderId, status) {
-    try {
-        const response = await apiFetch(`/admin/orders/${orderId}/status?status=${status}`, { method: "PUT" });
-        if (!response.ok) {
-            const error = await readBody(response);
-            alert("Cập nhật thất bại: " + (typeof error === "string" ? error : "Lỗi không xác định"));
-            await loadOrders(currentPage); // reload lại dữ liệu cũ nếu lỗi
-            return;
-        }
-    } catch (err) {
-        alert("Lỗi kết nối: " + err.message);
-        await loadOrders(currentPage);
-    }
+// Các hàm mô phỏng thao tác khi click nút
+function viewOrderDetails(id) {
+    console.log(`Đang lấy dữ liệu chi tiết cho đơn hàng: ${id}`);
+    alert(`Mở popup chi tiết đơn hàng ${id}`);
 }
 
-// Render thanh phân trang
-function renderPagination() {
-    const pagination = document.getElementById("pagination");
-    if (totalPages <= 1) {
-        pagination.innerHTML = "";
-        return;
-    }
-
-    let html = `
-        <li class="page-item ${currentPage === 0 ? "disabled" : ""}">
-            <button class="page-link" onclick="loadOrders(${currentPage - 1})">Trước</button>
-        </li>
-    `;
-
-    for (let i = 0; i < totalPages; i++) {
-        html += `
-            <li class="page-item ${i === currentPage ? "active" : ""}">
-                <button class="page-link" onclick="loadOrders(${i})">${i + 1}</button>
-            </li>
-        `;
-    }
-
-    html += `
-        <li class="page-item ${currentPage === totalPages - 1 ? "disabled" : ""}">
-            <button class="page-link" onclick="loadOrders(${currentPage + 1})">Sau</button>
-        </li>
-    `;
-
-    pagination.innerHTML = html;
+function editOrder(id) {
+    console.log(`Chỉnh sửa đơn hàng: ${id}`);
 }
 
-// Khởi chạy
-(async function init() {
-    const currentUser = requireAuth(["ADMIN", "STAFF"]);
-    if (!currentUser) return;
+// Gắn sự kiện khi cấu trúc DOM đã tải xong
+document.addEventListener('DOMContentLoaded', () => {
+    // 1. Đổ dữ liệu vào bảng lần đầu tiên
+    renderTable(ordersData);
 
-    document.getElementById("currentUserLabel").textContent = `${currentUser.username} (${currentUser.role})`;
-    document.getElementById("logoutBtn").addEventListener("click", logout);
-    document.getElementById("refreshBtn").addEventListener("click", () => loadOrders(currentPage));
-
-    await loadOrders(0);
-})();
+    // 2. Lắng nghe sự kiện gõ phím trên ô tìm kiếm
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput) {
+        searchInput.addEventListener('input', handleSearch);
+    }
+});
