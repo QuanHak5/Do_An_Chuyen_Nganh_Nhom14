@@ -26,9 +26,24 @@ public class OrderController {
 
     @PreAuthorize("hasAnyAuthority('CUSTOMER', 'ADMIN', 'STAFF')")
     @PostMapping
-    public ResponseEntity<Order> createOrder(@RequestBody OrderRequest request) {
-        Order order = orderService.createOrder(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(order);
+    public ResponseEntity<?> createOrder(@RequestBody OrderRequest request) {
+        try {
+            Order order = orderService.createOrder(request);
+            return ResponseEntity.status(HttpStatus.CREATED).body(order);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    // Khách tự hủy đặt bàn (phải hủy trước giờ hẹn >= 1 giờ - kiểm tra ở OrderService)
+    @PreAuthorize("hasAuthority('CUSTOMER')")
+    @PutMapping("/{id}/cancel-reservation")
+    public ResponseEntity<?> cancelMyReservation(@PathVariable Integer id) {
+        try {
+            return ResponseEntity.ok(orderService.cancelReservationByCustomer(id));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 
     @PreAuthorize("hasAnyAuthority('ADMIN', 'STAFF', 'DRIVER')")

@@ -3,6 +3,8 @@ package com.restaurant.DoAnChuyenNganh.dto;
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderType;
 import lombok.Getter;
 import lombok.Setter;
+
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Getter
@@ -15,6 +17,7 @@ public class OrderRequest {
     private String customerPhone;
     private String deliveryAddress;
     private String note;
+    private LocalDateTime reservationTime;
     
     private List<ItemRequest> items;
 

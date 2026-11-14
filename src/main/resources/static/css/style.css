@@ -635,3 +635,7 @@ body {
   color: #4c9a6a;
   font-size: 0.88rem;
 }
+
+.legend-dot--reserved { background-color: #8540f5; }
+.table-card--reserved { border-color: #8540f5; }
+.table-card--reserved .table-card-status { color: #8540f5; font-weight: bold; }

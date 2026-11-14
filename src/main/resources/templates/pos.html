@@ -29,11 +29,15 @@
         <div class="table-legend mb-3">
           <span><span class="legend-dot legend-dot--free"></span> Bàn trống</span>
           <span><span class="legend-dot legend-dot--busy"></span> Đang có đơn</span>
+          <span><span class="legend-dot legend-dot--reserved"></span> Đã đặt trước</span>
         </div>
         <div id="tableGrid" class="table-grid"></div>
 
         <h2 class="h6 mt-4 mb-2">Đơn Delivery đang xử lý</h2>
         <div id="deliveryOrderList" class="delivery-order-list"></div>
+
+        <h2 class="h6 mt-4 mb-2">📅 Đặt bàn online chờ xếp bàn</h2>
+        <div id="onlineReservationList" class="delivery-order-list"></div>
       </div>
 
       <div class="col-lg-7 col-xl-8">
@@ -93,6 +97,66 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ĐẶT BÀN TRƯỚC (POS) -->
+  <div class="modal fade" id="reservationModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header text-white" style="background-color:#8540f5;">
+          <h5 class="modal-title fw-bold">📅 Đặt bàn trước — <span id="resTableName"></span></h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+  
+        <div class="modal-body p-4">
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <label for="resName" class="form-label small fw-semibold">Tên khách <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" id="resName" maxlength="100" />
+            </div>
+            <div class="col-md-6">
+              <label for="resPhone" class="form-label small fw-semibold">Số điện thoại <span class="text-danger">*</span></label>
+              <input type="tel" class="form-control" id="resPhone" maxlength="15" />
+            </div>
+            <div class="col-md-6">
+              <label for="resTime" class="form-label small fw-semibold">Giờ hẹn dự kiến <span class="text-danger">*</span></label>
+              <input type="datetime-local" class="form-control" id="resTime" />
+            </div>
+            <div class="col-md-6">
+              <label for="resNote" class="form-label small fw-semibold">Ghi chú</label>
+              <input type="text" class="form-control" id="resNote" maxlength="500" placeholder="VD: sinh nhật, cần ghế trẻ em..." />
+            </div>
+          </div>
+  
+          <h6 class="fw-bold border-bottom pb-2 mb-3">Gọi món trước (không bắt buộc)</h6>
+          <div class="row g-2 mb-2">
+            <div class="col-sm-5">
+              <select class="form-select form-select-sm" id="resCategoryFilter"></select>
+            </div>
+            <div class="col-sm-7">
+              <input type="search" class="form-control form-control-sm" id="resProductSearch" placeholder="Tìm món..." />
+            </div>
+          </div>
+          <div id="resProductList" class="border rounded mb-3" style="max-height:240px; overflow-y:auto;"></div>
+  
+          <div class="bg-light border rounded p-3">
+            <div class="small fw-semibold text-muted mb-2">Món đã chọn</div>
+            <div id="resCartList"></div>
+            <div class="d-flex justify-content-between fw-bold pt-2 mt-2 border-top">
+              <span>Tạm tính</span>
+              <span class="text-danger" id="resCartTotal">0 đ</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" class="btn fw-bold text-white" style="background-color:#8540f5;" id="resSubmitBtn">
+            Xác nhận đặt bàn
+          </button>
         </div>
       </div>
     </div>

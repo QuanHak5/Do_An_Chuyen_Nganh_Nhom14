@@ -26,6 +26,9 @@ public class Order {
     @Enumerated(EnumType.STRING)
     @Column(name = "order_type", nullable = false)
     private OrderType orderType = OrderType.DINE_IN; // Mặc định là đơn tại quán
+    
+    @Column(name = "reservation_time")
+    private LocalDateTime reservationTime;
 
     @Column(name = "customer_name")
     private String customerName;
@@ -105,4 +108,7 @@ public class Order {
 
     public Double getTotalPrice() { return totalPrice; }
     public void setTotalPrice(Double totalPrice) { this.totalPrice = totalPrice; }
+
+    public LocalDateTime getReservationTime() { return reservationTime; }
+    public void setReservationTime(LocalDateTime reservationTime) { this.reservationTime = reservationTime; }
 }

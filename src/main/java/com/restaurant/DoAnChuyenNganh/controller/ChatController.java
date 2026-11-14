@@ -1,10 +1,13 @@
 package com.restaurant.DoAnChuyenNganh.controller;
 
 import com.restaurant.DoAnChuyenNganh.entity.Account;
+import com.restaurant.DoAnChuyenNganh.entity.Order;
 import com.restaurant.DoAnChuyenNganh.entity.OrderChat;
 import com.restaurant.DoAnChuyenNganh.repository.AccountRepository;
 import com.restaurant.DoAnChuyenNganh.repository.OrderChatRepository;
+import com.restaurant.DoAnChuyenNganh.repository.OrderRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -18,7 +21,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@RestController // Đổi thành RestController để phục vụ cả API tải lịch sử
+@RestController 
 public class ChatController {
 
     @Autowired
@@ -29,6 +32,9 @@ public class ChatController {
 
     @Autowired
     private AccountRepository accountRepository;
+
+    @Autowired
+    private OrderRepository orderRepository; // Đã thêm repo quản lý đơn hàng
 
     @MessageMapping("/chat.send")
     public void handleChatMessage(@Payload ChatMessageRequest request, Principal principal) {
@@ -55,7 +61,26 @@ public class ChatController {
 
     // --- API MỚI: Trả về lịch sử chat của một đơn hàng ---
     @GetMapping("/api/chat/history")
-    public ResponseEntity<List<ChatMessageResponse>> getChatHistory(@RequestParam Integer orderId) {
+    public ResponseEntity<?> getChatHistory(@RequestParam Integer orderId, Principal principal) {
+        // FIX BUG 2: Kiểm tra xác thực (Tránh truy cập trái phép)
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Chưa đăng nhập");
+        }
+        
+        String username = principal.getName();
+        Account currentUser = accountRepository.findByUsername(username);
+
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng"));
+        
+        // FIX BUG 2: Ngăn chặn IDOR đối với role CUSTOMER
+        if (currentUser.getRole() == com.restaurant.DoAnChuyenNganh.entity.enums.Role.CUSTOMER) {
+            if (order.getCustomer() == null || !order.getCustomer().getUsername().equals(username)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                                     .body("Bạn không có quyền xem tin nhắn của đơn hàng này!");
+            }
+        }
+
         List<OrderChat> history = orderChatRepository.findByOrderIdOrderBySentAtAsc(orderId);
         
         List<ChatMessageResponse> response = history.stream().map(chat -> 

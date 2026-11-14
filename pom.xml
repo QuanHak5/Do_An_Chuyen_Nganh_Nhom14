@@ -46,12 +46,6 @@
 			<optional>true</optional>
 		</dependency>
 
-		<!-- SỬA: 3 dependency test trước đây (spring-boot-starter-data-jpa-test,
-		     spring-boot-starter-thymeleaf-test, spring-boot-starter-webmvc-test)
-		     không xác định chắc chắn tồn tại đúng tên trong artifact repository.
-		     Thay bằng "spring-boot-starter-test" - bộ test starter kinh điển,
-		     chắc chắn tồn tại ở mọi phiên bản Spring Boot, bao gồm sẵn JUnit 5,
-		     Mockito, AssertJ, Spring Test, JSONassert... đủ dùng cho hầu hết test. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-test</artifactId>
@@ -89,20 +83,17 @@
 			<version>0.11.5</version>
 			<scope>runtime</scope>
 		</dependency>
-		<dependency>
-			<groupId>com.cloudinary</groupId>
-			<artifactId>cloudinary-http44</artifactId>
-			<version>1.36.0</version>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-websocket</artifactId>
-		</dependency>
+		
 		<!-- Thư viện Cloudinary -->
 		<dependency>
 			<groupId>com.cloudinary</groupId>
 			<artifactId>cloudinary-http44</artifactId>
 			<version>1.36.0</version>
+		</dependency>
+		
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-websocket</artifactId>
 		</dependency>
 	</dependencies>
 

@@ -385,6 +385,246 @@ function showVNPayResultIfAny() {
 }
 
 // ========================================
+// ĐẶT BÀN ONLINE (RESERVATION)
+// ========================================
+const resCart = []; // { productId, name, price, quantity }
+const resFilter = { categoryId: "ALL", keyword: "" };
+let reservationModal = null;
+
+function toDatetimeLocalValue(date) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}`;
+}
+
+// Tạo Modal khi cần (tránh lỗi "reading 'backdrop'" nếu trang chưa có #reservationModal)
+ 
+function getReservationModal() {
+    const el = document.getElementById("reservationModal");
+
+    if (!el) {
+        console.error("LỖI: Không tìm thấy #reservationModal trong index.html");
+        alert("Không tìm thấy form đặt bàn. Vui lòng kiểm tra index.html");
+        return null;
+    }
+
+    if (typeof bootstrap === "undefined" || !bootstrap.Modal) {
+        console.error("LỖI: Bootstrap Modal chưa được tải");
+        return null;
+    }
+
+    reservationModal = bootstrap.Modal.getOrCreateInstance(el);
+
+    return reservationModal;
+}
+
+
+function initReservationModal() {
+  const openBtn = document.getElementById("openReservationBtn");
+  if (!document.getElementById("reservationModal") || !openBtn) {
+    console.warn("index.html thiếu #reservationModal hoặc #openReservationBtn - bỏ qua chức năng đặt bàn.");
+    return;
+  }
+
+  openBtn.addEventListener("click", openReservationModal);
+  document.getElementById("resSubmitBtn").addEventListener("click", submitReservation);
+
+  document.getElementById("resCategoryFilter").addEventListener("change", (e) => {
+    resFilter.categoryId = e.target.value === "ALL" ? "ALL" : Number(e.target.value);
+    renderResProducts();
+  });
+  document.getElementById("resProductSearch").addEventListener("input", (e) => {
+    resFilter.keyword = e.target.value.trim().toLowerCase();
+    renderResProducts();
+  });
+
+  ["resProductList", "resCartList"].forEach((id) => {
+    document.getElementById(id).addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-res-action]");
+      if (!btn) return;
+      changeResQuantity(Number(btn.dataset.productId), btn.dataset.resAction === "inc" ? 1 : -1);
+    });
+  });
+}
+
+function openReservationModal() {
+  // Bắt đăng nhập ngay từ lúc mở form để khách không điền xong mới bị đá đi
+  if (!isLoggedIn() || isTokenExpired()) {
+    if (confirm("Bạn cần đăng nhập để đặt bàn. Chuyển sang trang đăng nhập ngay?")) {
+      sessionStorage.setItem("postLoginRedirect", "/");
+      window.location.href = "/login";
+    }
+    return;
+  }
+
+  resCart.length = 0;
+  resFilter.categoryId = "ALL";
+  resFilter.keyword = "";
+
+  // Điền sẵn tên/SĐT đã lưu từ lần đặt trước (dùng lại hàm có sẵn)
+  const saved = loadSavedCustomerInfo();
+  document.getElementById("resName").value = saved.customerName || "";
+  document.getElementById("resPhone").value = saved.customerPhone || "";
+  document.getElementById("resNote").value = "";
+  document.getElementById("resProductSearch").value = "";
+
+  const timeInput = document.getElementById("resTime");
+  const now = new Date();
+  timeInput.min = toDatetimeLocalValue(now);
+  timeInput.value = "";
+
+  document.getElementById("resCategoryFilter").innerHTML =
+    `<option value="ALL">Tất cả danh mục</option>` +
+    state.categories.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+
+  renderResProducts();
+  renderResCart();
+  const modal = getReservationModal();
+  if (modal) modal.show();
+}
+
+function renderResProducts() {
+  const container = document.getElementById("resProductList");
+  const products = state.products.filter((p) => {
+    if (resFilter.categoryId !== "ALL" && !(p.category && p.category.id === resFilter.categoryId)) return false;
+    if (resFilter.keyword && !p.name.toLowerCase().includes(resFilter.keyword)) return false;
+    return true;
+  });
+
+  if (products.length === 0) {
+    container.innerHTML = `<p class="text-muted small p-3 mb-0">Không có món phù hợp.</p>`;
+    return;
+  }
+
+  container.innerHTML = products
+    .map((p) => {
+      const qty = resCart.find((i) => i.productId === p.id)?.quantity || 0;
+      return `
+      <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
+        <div class="me-2">
+          <div class="fw-semibold small">${escapeHtml(p.name)}</div>
+          <div class="text-danger small">${formatMoney(p.price)}</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          ${qty > 0 ? `
+            <button type="button" class="qty-btn" data-res-action="dec" data-product-id="${p.id}">−</button>
+            <span style="min-width:20px;text-align:center;">${qty}</span>` : ""}
+          <button type="button" class="qty-btn" data-res-action="inc" data-product-id="${p.id}">+</button>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+function changeResQuantity(productId, delta) {
+  const existing = resCart.find((i) => i.productId === productId);
+  if (existing) {
+    existing.quantity += delta;
+    if (existing.quantity <= 0) {
+      resCart.splice(resCart.indexOf(existing), 1);
+    }
+  } else if (delta > 0) {
+    const product = state.products.find((p) => p.id === productId);
+    if (!product) return;
+    resCart.push({ productId: product.id, name: product.name, price: product.price, quantity: 1 });
+  }
+  renderResProducts();
+  renderResCart();
+}
+
+function renderResCart() {
+  const list = document.getElementById("resCartList");
+  const totalEl = document.getElementById("resCartTotal");
+
+  if (resCart.length === 0) {
+    list.innerHTML = `<p class="text-muted small mb-0">Chưa chọn món nào - bạn có thể gọi món khi đến nhà hàng.</p>`;
+    totalEl.textContent = formatMoney(0);
+    return;
+  }
+
+  list.innerHTML = resCart
+    .map(
+      (item) => `
+      <div class="d-flex justify-content-between align-items-center small py-1">
+        <span class="fw-semibold">${escapeHtml(item.name)}</span>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="qty-btn" data-res-action="dec" data-product-id="${item.productId}">−</button>
+          <span>${item.quantity}</span>
+          <button type="button" class="qty-btn" data-res-action="inc" data-product-id="${item.productId}">+</button>
+          <span style="min-width:90px;text-align:right;">${formatMoney(item.price * item.quantity)}</span>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  totalEl.textContent = formatMoney(resCart.reduce((s, i) => s + i.price * i.quantity, 0));
+}
+
+// ========================================
+// GỬI ĐẶT BÀN (POST /api/orders, orderType = RESERVATION)
+// ========================================
+async function submitReservation() {
+  if (!isLoggedIn() || isTokenExpired()) {
+    sessionStorage.setItem("postLoginRedirect", "/");
+    window.location.href = "/login";
+    return;
+  }
+
+  const customerName = document.getElementById("resName").value.trim();
+  const customerPhone = document.getElementById("resPhone").value.trim().replace(/[\s.-]/g, "");
+  const reservationTime = document.getElementById("resTime").value; // "YYYY-MM-DDTHH:mm"
+  const note = document.getElementById("resNote").value.trim();
+
+  if (!customerName) return alert("Vui lòng nhập họ và tên.");
+  if (!/^(0|\+84)\d{9}$/.test(customerPhone)) return alert("Số điện thoại không hợp lệ (VD: 0912345678).");
+  if (!reservationTime) return alert("Vui lòng chọn giờ đến.");
+  if (new Date(reservationTime) <= new Date()) return alert("Giờ đến phải ở trong tương lai.");
+
+  const payload = {
+    orderType: "RESERVATION",
+    customerName,
+    customerPhone,
+    reservationTime,
+    note,
+    items: resCart.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+  };
+
+  const btn = document.getElementById("resSubmitBtn");
+  btn.disabled = true;
+  btn.textContent = "Đang gửi...";
+
+  try {
+    const response = await apiFetch("/orders", { method: "POST", body: JSON.stringify(payload) });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Đặt bàn thất bại, vui lòng thử lại.");
+      return;
+    }
+
+    // Nhớ tên/SĐT cho lần sau nhưng KHÔNG làm mất địa chỉ giao hàng đã lưu
+    saveCustomerInfo({ ...loadSavedCustomerInfo(), customerName, customerPhone });
+
+    getReservationModal()?.hide();
+    resCart.length = 0;
+
+    const when = new Date(reservationTime).toLocaleString("vi-VN", {
+      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+    });
+    document.getElementById("paymentResultBanner").innerHTML = `
+      <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>Đã gửi yêu cầu đặt bàn #${body.id} lúc ${when}. Nhà hàng sẽ liên hệ xác nhận qua số ${escapeHtml(customerPhone)}.</span>
+        <a href="/customer-orders" class="btn btn-sm btn-outline-dark">Xem đơn của tôi</a>
+      </div>`;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Gửi yêu cầu đặt bàn";
+  }
+}
+
+// ========================================
 // KHỞI ĐỘNG TRANG (không bắt buộc đăng nhập - khách xem menu tự do)
 // ========================================
 (async function init() {
@@ -411,5 +651,13 @@ function showVNPayResultIfAny() {
   } catch (err) {
     document.getElementById("productGrid").innerHTML =
       `<div class="alert alert-danger">Không tải được menu: ${err.message}</div>`;
+  }
+
+  // Đặt bàn khởi tạo SAU khi tải menu và được bọc try/catch:
+  // dù lỗi gì ở phần đặt bàn cũng không được làm hỏng danh sách món ăn.
+  try {
+    initReservationModal();
+  } catch (err) {
+    console.error("Không khởi tạo được chức năng đặt bàn:", err);
   }
 })();

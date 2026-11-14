@@ -1,7 +1,7 @@
 /**
  * pos.js
  * Logic cho pos.html. 
- * Đã tách luồng: Bấm vào bàn -> Chọn [Thêm món] hoặc [Thanh toán].
+ * Đã tách luồng và tích hợp hiển thị trạng thái Đặt bàn trước (RESERVATION).
  */
 
 const state = {
@@ -41,6 +41,40 @@ function findActiveOrderForTable(tableId) {
   );
 }
 
+// ========================================
+// HẰNG SỐ & STATE RIÊNG CỦA ĐẶT BÀN
+// ========================================
+const ORDER_TYPE_LABELS = {
+  DINE_IN: "Tại bàn",
+  DELIVERY: "Giao hàng",
+  RESERVATION: "Đặt bàn trước",
+};
+
+const resState = {
+  tableId: null,
+  cart: [], // { productId, name, price, quantity }
+  categoryId: "ALL",
+  keyword: "",
+};
+
+let reservationModal = null;
+
+function toDatetimeLocalValue(date) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}`;
+}
+
+function formatDateTime(value) {
+  if (!value) return "Chưa rõ";
+  return new Date(value).toLocaleString("vi-VN", {
+    day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+function isTableFree(table) {
+  return !findActiveOrderForTable(table.id) && table.status !== "RESERVED";
+}
+
 async function loadAllData() {
   const [tablesRes, categoriesRes, productsRes, ordersRes, driversRes] = await Promise.all([
     apiFetch("/tables"),
@@ -69,7 +103,8 @@ async function refreshOrdersAndTables() {
 // RENDER SƠ ĐỒ BÀN & ĐƠN DELIVERY
 // ========================================
 function renderTables() {
-  renderDeliveryOrders(); 
+  renderDeliveryOrders();
+  renderOnlineReservations();
 
   const grid = document.getElementById("tableGrid");
   if (!grid) return;
@@ -85,20 +120,29 @@ function renderTables() {
     const isSelected = state.selectedTableId === table.id;
     const capacity = (table.capacity !== null && table.capacity !== undefined) ? table.capacity : "-";
 
+    // XỬ LÝ TRẠNG THÁI MÀU SẮC CHO BÀN (Trống / Có đơn / Đã đặt trước)
+    let cardClass = " table-card--free";
+    let statusHtml = `<span class="table-card-status">Trống</span>`;
+
+    if (activeOrder && activeOrder.orderType === 'RESERVATION') {
+        cardClass = " table-card--reserved";
+        const resTime = activeOrder.reservationTime ? new Date(activeOrder.reservationTime).toLocaleTimeString("vi-VN", {hour: '2-digit', minute: '2-digit'}) : "Chưa rõ";
+        statusHtml = `<span class="table-card-status">Khách đến: ${resTime}</span>`;
+    } else if (activeOrder) {
+        cardClass = " table-card--busy";
+        statusHtml = `<span class="table-card-total">${formatMoney(activeOrder.totalPrice)}</span>`;
+    } else if (table.status === 'RESERVED') {
+        cardClass = " table-card--reserved";
+        statusHtml = `<span class="table-card-status">Đã đặt trước</span>`;
+    }
+
     const card = document.createElement("button");
     card.type = "button";
-    card.className =
-      "table-card" +
-      (activeOrder ? " table-card--busy" : " table-card--free") +
-      (isSelected ? " table-card--selected" : "");
+    card.className = "table-card" + cardClass + (isSelected ? " table-card--selected" : "");
     card.innerHTML = `
       <span class="table-card-name">${escapeHtml(table.name)}</span>
       <span class="table-card-capacity">${capacity} chỗ</span>
-      ${
-        activeOrder
-          ? `<span class="table-card-total">${formatMoney(activeOrder.totalPrice)}</span>`
-          : `<span class="table-card-status">Trống</span>`
-      }
+      ${statusHtml}
     `;
     card.addEventListener("click", () => selectTable(table.id));
     grid.appendChild(card);
@@ -234,9 +278,59 @@ function renderOrderPanel() {
   }
 }
 
-// MÀN HÌNH 1: TỔNG QUAN BÀN (CHỌN THÊM MÓN HAY THANH TOÁN)
 function renderTableOverview(panel, table) {
   const activeOrder = findActiveOrderForTable(table.id);
+  const isReservation = !!activeOrder && activeOrder.orderType === "RESERVATION";
+  const canReserve = !activeOrder && table.status !== "RESERVED";
+  const staleReserved = !activeOrder && table.status === "RESERVED"; // bàn kẹt trạng thái tím
+
+  const purpleBadge = (text) =>
+    `<span class="badge fs-6" style="background-color:#8540f5;color:white;">${text}</span>`;
+
+  let badge;
+  if (isReservation) badge = purpleBadge(`Đã đặt trước · #${activeOrder.id}`);
+  else if (activeOrder) badge = `<span class="badge text-bg-warning fs-6">Đang có đơn #${activeOrder.id}</span>`;
+  else if (staleReserved) badge = purpleBadge("Đã đặt trước");
+  else badge = `<span class="badge text-bg-success fs-6">Bàn trống</span>`;
+
+  let buttons;
+  if (isReservation) {
+    buttons = `
+      <button class="btn btn-success flex-fill py-3 fw-bold shadow-sm" onclick="checkInReservation(${activeOrder.id})">
+        ✅ Khách đã đến
+      </button>
+      <button class="btn btn-primary flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('ADD_ITEM')">
+        + Thêm món
+      </button>
+      <button class="btn btn-outline-danger flex-fill py-3 fw-bold shadow-sm" onclick="cancelReservation(${activeOrder.id})">
+        ❌ Hủy đặt bàn
+      </button>`;
+  } else {
+    buttons = `
+      <button class="btn btn-primary flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('ADD_ITEM')">
+        + Thêm món
+      </button>
+      ${canReserve ? `
+      <button class="btn flex-fill py-3 fw-bold shadow-sm text-white" style="background-color:#8540f5;"
+              onclick="openReservationModal(${table.id})">📅 Đặt bàn</button>` : ""}
+      ${activeOrder ? `
+      <button class="btn btn-warning flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('PAYMENT')">
+        $ Thanh toán
+      </button>` : ""}`;
+  }
+
+  let body;
+  if (activeOrder) {
+    body = (isReservation ? renderReservationInfoBlock(activeOrder) : "") + renderExistingOrderBlock(activeOrder);
+  } else if (staleReserved) {
+    body = `
+      <div class="alert alert-warning">
+        Bàn đang ở trạng thái "Đã đặt trước" nhưng không có đơn đặt bàn nào còn hiệu lực.
+        <button class="btn btn-sm btn-warning ms-2" onclick="releaseStaleTable(${table.id})">Giải phóng bàn</button>
+      </div>`;
+  } else {
+    body = `<div class="alert alert-light border text-center text-muted">Bàn chưa có đơn hàng nào. Bấm "Thêm món" để tạo đơn hoặc "Đặt bàn" để giữ chỗ.</div>`;
+  }
 
   panel.innerHTML = `
     <div class="d-flex justify-content-between align-items-start mb-4">
@@ -244,27 +338,22 @@ function renderTableOverview(panel, table) {
         <h2 class="h4 mb-1 fw-bold">${escapeHtml(table.name)}</h2>
         <span class="text-muted small">${table.capacity ?? "-"} chỗ ngồi</span>
       </div>
-      ${
-        activeOrder
-          ? `<span class="badge text-bg-warning fs-6">Đang có đơn #${activeOrder.id}</span>`
-          : `<span class="badge text-bg-success fs-6">Bàn trống</span>`
-      }
+      ${badge}
     </div>
-
-    <!-- CÁC NÚT ĐIỀU HƯỚNG CHÍNH -->
-    <div class="d-flex gap-3 mb-4">
-      <button class="btn btn-primary flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('ADD_ITEM')">
-         + Thêm món
-      </button>
-      ${activeOrder ? `
-      <button class="btn btn-warning flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('PAYMENT')">
-         $ Thanh toán
-      </button>` : ''}
-    </div>
-
-    <!-- HIỂN THỊ ĐƠN HIỆN TẠI NẾU CÓ -->
-    ${activeOrder ? renderExistingOrderBlock(activeOrder) : '<div class="alert alert-light border text-center text-muted">Bàn chưa có đơn hàng nào. Bấm "Thêm món" để tạo đơn.</div>'}
+    <div class="d-flex flex-wrap gap-3 mb-4">${buttons}</div>
+    ${body}
   `;
+}
+
+function renderReservationInfoBlock(order) {
+  return `
+    <div class="p-3 mb-3 rounded border" style="border-color:#8540f5 !important; background:#f6f0ff;">
+      <div class="fw-bold mb-2" style="color:#8540f5;">Thông tin đặt bàn</div>
+      <div class="small"><strong>Khách:</strong> ${escapeHtml(order.customerName || "—")}
+        &nbsp;|&nbsp; <strong>SĐT:</strong> ${escapeHtml(order.customerPhone || "—")}</div>
+      <div class="small"><strong>Giờ hẹn:</strong> ${formatDateTime(order.reservationTime)}</div>
+      ${order.note ? `<div class="small"><strong>Ghi chú:</strong> ${escapeHtml(order.note)}</div>` : ""}
+    </div>`;
 }
 
 // MÀN HÌNH 2: THÊM MÓN
@@ -559,6 +648,7 @@ async function submitOrder() {
   submitBtn.disabled = true;
   submitBtn.textContent = "Đang gửi...";
 
+  // Mặc định tạo đơn DINE_IN, nếu bạn mở rộng form đặt bàn có thể thêm trường reservationTime ở đây.
   const payload = {
     orderType: "DINE_IN",
     tableId: state.selectedTableId,
@@ -602,7 +692,7 @@ function showOrderDetail(orderId) {
 
   document.getElementById('modalOrderId').textContent = `#${order.id}`;
   document.getElementById('modalOrderStatus').textContent = order.status;
-  document.getElementById('modalOrderType').textContent = order.orderType === 'DELIVERY' ? 'Giao hàng' : 'Tại bàn';
+  document.getElementById('modalOrderType').textContent = ORDER_TYPE_LABELS[order.orderType] || order.orderType;
   document.getElementById('modalCustomerName').textContent = escapeHtml(order.customerName || 'Khách vãng lai');
   document.getElementById('modalCustomerPhone').textContent = escapeHtml(order.customerPhone || 'Không có');
   document.getElementById('modalOrderNote').textContent = escapeHtml(order.note || 'Không có');
@@ -667,6 +757,354 @@ function connectWebSocket() {
 }
 
 // ========================================
+// MODAL ĐẶT BÀN TRÊN POS
+// ========================================
+// Tạo Modal khi cần (tránh lỗi "reading 'backdrop'" nếu trang chưa có #reservationModal)
+function getReservationModal() {
+  if (reservationModal) return reservationModal;
+  const el = document.getElementById("reservationModal");
+  if (!el) {
+    alert('Trang chưa có form đặt bàn (#reservationModal). Hãy cập nhật file HTML, build lại ứng dụng và tải lại trang (Ctrl+F5).');
+    return null;
+  }
+  reservationModal = new bootstrap.Modal(el);
+  return reservationModal;
+}
+
+function initReservationModal() {
+  if (!document.getElementById("reservationModal")) {
+    console.warn("pos.html thiếu #reservationModal - bỏ qua chức năng đặt bàn.");
+    return;
+  }
+
+  document.getElementById("resSubmitBtn").addEventListener("click", submitReservationFromPOS);
+
+  document.getElementById("resCategoryFilter").addEventListener("change", (e) => {
+    resState.categoryId = e.target.value === "ALL" ? "ALL" : Number(e.target.value);
+    renderResProducts();
+  });
+  document.getElementById("resProductSearch").addEventListener("input", (e) => {
+    resState.keyword = e.target.value.trim().toLowerCase();
+    renderResProducts();
+  });
+
+  // Event delegation: +/- trong danh sách món và trong "món đã chọn"
+  ["resProductList", "resCartList"].forEach((id) => {
+    document.getElementById(id).addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-res-action]");
+      if (!btn) return;
+      changeResQuantity(Number(btn.dataset.productId), btn.dataset.resAction === "inc" ? 1 : -1);
+    });
+  });
+}
+
+function openReservationModal(tableId) {
+  const table = state.tables.find((t) => t.id === tableId);
+  if (!table) return;
+
+  resState.tableId = tableId;
+  resState.cart = [];
+  resState.categoryId = "ALL";
+  resState.keyword = "";
+
+  document.getElementById("resTableName").textContent = table.name;
+  document.getElementById("resName").value = "";
+  document.getElementById("resPhone").value = "";
+  document.getElementById("resNote").value = "";
+  document.getElementById("resProductSearch").value = "";
+
+  const timeInput = document.getElementById("resTime");
+  const now = new Date();
+  timeInput.min = toDatetimeLocalValue(now);
+  timeInput.value = toDatetimeLocalValue(new Date(now.getTime() + 60 * 60 * 1000)); // mặc định +1 giờ
+
+  const select = document.getElementById("resCategoryFilter");
+  select.innerHTML =
+    `<option value="ALL">Tất cả danh mục</option>` +
+    state.categories.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+
+  renderResProducts();
+  renderResCart();
+  const modal = getReservationModal();
+  if (modal) modal.show();
+}
+
+function getResVisibleProducts() {
+  return state.products.filter((p) => {
+    if (p.status === "OUT_OF_STOCK") return false;
+    if (resState.categoryId !== "ALL" && !(p.category && p.category.id === resState.categoryId)) return false;
+    if (resState.keyword && !p.name.toLowerCase().includes(resState.keyword)) return false;
+    return true;
+  });
+}
+
+function renderResProducts() {
+  const container = document.getElementById("resProductList");
+  const products = getResVisibleProducts();
+
+  if (products.length === 0) {
+    container.innerHTML = `<p class="text-muted small p-3 mb-0">Không có món phù hợp.</p>`;
+    return;
+  }
+
+  container.innerHTML = products
+    .map((p) => {
+      const qty = resState.cart.find((i) => i.productId === p.id)?.quantity || 0;
+      return `
+      <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
+        <div class="me-2">
+          <div class="fw-semibold small">${escapeHtml(p.name)}</div>
+          <div class="text-danger small">${formatMoney(p.price)}</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          ${qty > 0 ? `
+            <button type="button" class="qty-btn" data-res-action="dec" data-product-id="${p.id}">−</button>
+            <span style="min-width:20px;text-align:center;">${qty}</span>` : ""}
+          <button type="button" class="qty-btn" data-res-action="inc" data-product-id="${p.id}">+</button>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+function changeResQuantity(productId, delta) {
+  const existing = resState.cart.find((i) => i.productId === productId);
+  if (existing) {
+    existing.quantity += delta;
+    if (existing.quantity <= 0) {
+      resState.cart = resState.cart.filter((i) => i.productId !== productId);
+    }
+  } else if (delta > 0) {
+    const product = state.products.find((p) => p.id === productId);
+    if (!product) return;
+    resState.cart.push({ productId: product.id, name: product.name, price: product.price, quantity: 1 });
+  }
+  renderResProducts();
+  renderResCart();
+}
+
+function renderResCart() {
+  const list = document.getElementById("resCartList");
+  const totalEl = document.getElementById("resCartTotal");
+
+  if (resState.cart.length === 0) {
+    list.innerHTML = `<p class="text-muted small mb-0">Chưa chọn món nào (khách có thể gọi món khi đến).</p>`;
+    totalEl.textContent = formatMoney(0);
+    return;
+  }
+
+  list.innerHTML = resState.cart
+    .map(
+      (item) => `
+      <div class="d-flex justify-content-between align-items-center small py-1">
+        <span class="fw-semibold">${escapeHtml(item.name)}</span>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="qty-btn" data-res-action="dec" data-product-id="${item.productId}">−</button>
+          <span>${item.quantity}</span>
+          <button type="button" class="qty-btn" data-res-action="inc" data-product-id="${item.productId}">+</button>
+          <span style="min-width:90px;text-align:right;">${formatMoney(item.price * item.quantity)}</span>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  totalEl.textContent = formatMoney(resState.cart.reduce((s, i) => s + i.price * i.quantity, 0));
+}
+
+async function submitReservationFromPOS() {
+  const customerName = document.getElementById("resName").value.trim();
+  const customerPhone = document.getElementById("resPhone").value.trim();
+  const reservationTime = document.getElementById("resTime").value; // "YYYY-MM-DDTHH:mm"
+  const note = document.getElementById("resNote").value.trim();
+
+  if (!customerName) return alert("Vui lòng nhập tên khách.");
+  if (!/^(0|\+84)\d{9}$/.test(customerPhone.replace(/[\s.-]/g, ""))) {
+    return alert("Số điện thoại không hợp lệ (VD: 0912345678).");
+  }
+  if (!reservationTime) return alert("Vui lòng chọn giờ hẹn.");
+  if (new Date(reservationTime) < new Date()) return alert("Giờ hẹn phải ở trong tương lai.");
+
+  const payload = {
+    orderType: "RESERVATION",
+    tableId: resState.tableId,
+    customerName,
+    customerPhone: customerPhone.replace(/[\s.-]/g, ""),
+    reservationTime,
+    note,
+    items: resState.cart.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+  };
+
+  const btn = document.getElementById("resSubmitBtn");
+  btn.disabled = true;
+  btn.textContent = "Đang lưu...";
+
+  try {
+    const response = await apiFetch("/orders", { method: "POST", body: JSON.stringify(payload) });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Đặt bàn thất bại.");
+      return;
+    }
+
+    getReservationModal()?.hide();
+    resState.cart = [];
+    state.panelMode = "DEFAULT";
+    await refreshOrdersAndTables();
+    renderTables();
+    renderOrderPanel();
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Xác nhận đặt bàn";
+  }
+}
+
+// ========================================
+// HỦY ĐẶT BÀN / KHÁCH ĐẾN / XẾP BÀN
+// ========================================
+async function cancelReservation(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  const who = order && order.customerName ? ` của khách "${order.customerName}"` : "";
+  if (!confirm(`Xác nhận HỦY đơn đặt bàn #${orderId}${who}?\nBàn sẽ được giải phóng về trạng thái trống.`)) {
+    return;
+  }
+
+  try {
+    const response = await apiFetch(`/admin/orders/${orderId}/status?status=CANCELLED`, { method: "PUT" });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Hủy đặt bàn thất bại.");
+      return;
+    }
+
+    await refreshOrdersAndTables();
+    state.selectedTableId = null;
+    state.panelMode = "DEFAULT";
+    renderTables();
+    renderOrderPanel();
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
+}
+
+async function checkInReservation(orderId) {
+  if (!confirm(`Xác nhận khách của đơn #${orderId} đã đến? Đơn sẽ chuyển thành đơn tại bàn.`)) return;
+
+  try {
+    const response = await apiFetch(`/admin/orders/${orderId}/check-in`, { method: "PUT" });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Check-in thất bại.");
+      return;
+    }
+
+    await refreshOrdersAndTables();
+    renderTables();
+    renderOrderPanel();
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
+}
+
+// Bàn kẹt "RESERVED" nhưng không còn đơn nào -> trả về AVAILABLE
+async function releaseStaleTable(tableId) {
+  const table = state.tables.find((t) => t.id === tableId);
+  if (!table) return;
+  try {
+    const response = await apiFetch(`/tables/${tableId}`, {
+      method: "PUT",
+      body: JSON.stringify({ name: table.name, capacity: table.capacity, status: "AVAILABLE" }),
+    });
+    if (!response.ok) {
+      alert("Không giải phóng được bàn.");
+      return;
+    }
+    await refreshOrdersAndTables();
+    renderTables();
+    renderOrderPanel();
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
+}
+
+// Danh sách đặt bàn ONLINE chưa có bàn -> nhân viên xếp bàn hoặc hủy
+function renderOnlineReservations() {
+  const container = document.getElementById("onlineReservationList");
+  if (!container) return;
+
+  const pending = state.orders
+    .filter((o) => o.orderType === "RESERVATION" && o.status === "PENDING" && !o.diningTable)
+    .sort((a, b) => new Date(a.reservationTime) - new Date(b.reservationTime));
+
+  if (pending.length === 0) {
+    container.innerHTML = `<p class="text-muted small">Không có đơn đặt bàn online nào chờ xếp bàn.</p>`;
+    return;
+  }
+
+  const freeTables = state.tables.filter(isTableFree);
+  const tableOptions = freeTables
+    .map((t) => `<option value="${t.id}">${escapeHtml(t.name)} (${t.capacity ?? "-"} chỗ)</option>`)
+    .join("");
+
+  container.innerHTML = pending
+    .map(
+      (o) => `
+      <div class="mb-2 p-2 border rounded bg-white" style="border-left:4px solid #8540f5 !important;">
+        <div class="d-flex justify-content-between">
+          <span class="fw-semibold small">#${o.id} - ${escapeHtml(o.customerName || "Khách")}</span>
+          <span class="small fw-bold" style="color:#8540f5;">${formatDateTime(o.reservationTime)}</span>
+        </div>
+        <div class="text-muted small">${escapeHtml(o.customerPhone || "")}
+          ${(o.orderDetails || []).length ? ` · ${(o.orderDetails || []).length} món đặt trước` : ""}</div>
+        ${o.note ? `<div class="small text-danger">${escapeHtml(o.note)}</div>` : ""}
+        <div class="mt-2 d-flex gap-2">
+          <select class="form-select form-select-sm" data-res-table-select="${o.id}">
+            <option value="">-- Chọn bàn --</option>${tableOptions}
+          </select>
+          <button class="btn btn-sm text-white text-nowrap py-0" style="background-color:#8540f5;"
+                  data-res-assign="${o.id}">Xếp bàn</button>
+          <button class="btn btn-sm btn-outline-danger text-nowrap py-0" data-res-cancel="${o.id}">Hủy</button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  container.querySelectorAll("[data-res-assign]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const orderId = Number(btn.dataset.resAssign);
+      const tableId = Number(container.querySelector(`select[data-res-table-select="${orderId}"]`).value);
+      if (!tableId) return alert("Vui lòng chọn bàn.");
+      assignTableToReservation(orderId, tableId);
+    });
+  });
+  container.querySelectorAll("[data-res-cancel]").forEach((btn) => {
+    btn.addEventListener("click", () => cancelReservation(Number(btn.dataset.resCancel)));
+  });
+}
+
+async function assignTableToReservation(orderId, tableId) {
+  try {
+    const response = await apiFetch(`/admin/orders/${orderId}/assign-table?tableId=${tableId}`, { method: "PUT" });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Xếp bàn thất bại.");
+      return;
+    }
+
+    await refreshOrdersAndTables();
+    renderTables();
+    if (state.selectedTableId) renderOrderPanel();
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
+}
+
+// ========================================
 // KHỞI ĐỘNG
 // ========================================
 (async function init() {
@@ -691,6 +1129,7 @@ function connectWebSocket() {
       if (ordersLink) ordersLink.classList.remove("d-none");
     }
 
+    initReservationModal();
     await loadAllData();
     renderTables();
     renderOrderPanel();

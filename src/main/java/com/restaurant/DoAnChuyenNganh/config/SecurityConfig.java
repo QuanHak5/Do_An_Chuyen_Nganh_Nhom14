@@ -63,7 +63,12 @@ public class SecurityConfig {
                 ).permitAll()
 
                 // 2. Mở file tĩnh CSS/JS
-                .requestMatchers("/css/**", "/js/**").permitAll()
+                .requestMatchers(
+                    "/css/**",
+                    "/js/**",
+                    "/images/**",
+                    "/favicon.ico"
+                ).permitAll()
 
                 // 3. Mở cổng kết nối thời gian thực (WebSocket)
                 .requestMatchers("/ws/**").permitAll()

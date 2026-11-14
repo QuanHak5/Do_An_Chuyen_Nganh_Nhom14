@@ -24,6 +24,9 @@
     <div class="container">
       <h1>Đặt món, giao tận nơi</h1>
       <p>Chọn món yêu thích, chúng tôi giao đến tận cửa nhà bạn.</p>
+      <button type="button" class="btn btn-warning btn-lg fw-bold mt-3" id="openReservationBtn">
+        📅 Đặt bàn online
+      </button>
     </div>
   </header>
 
@@ -87,6 +90,69 @@
         Cần đăng nhập bằng tài khoản Khách hàng để đặt hàng. Nếu chưa có tài khoản,
         hệ thống sẽ đưa bạn sang trang đăng ký.
       </p>
+    </div>
+  </div>
+
+  <!-- MODAL ĐẶT BÀN ONLINE -->
+  <div class="modal fade" id="reservationModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">📅 Đặt bàn online</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+  
+        <div class="modal-body p-4">
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <label for="resName" class="form-label small fw-semibold">Họ và tên <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" id="resName" maxlength="100" />
+            </div>
+            <div class="col-md-6">
+              <label for="resPhone" class="form-label small fw-semibold">Số điện thoại <span class="text-danger">*</span></label>
+              <input type="tel" class="form-control" id="resPhone" maxlength="15" />
+            </div>
+            <div class="col-md-6">
+              <label for="resTime" class="form-label small fw-semibold">Giờ đến <span class="text-danger">*</span></label>
+              <input type="datetime-local" class="form-control" id="resTime" />
+            </div>
+            <div class="col-md-6">
+              <label for="resNote" class="form-label small fw-semibold">Ghi chú (số người, yêu cầu...)</label>
+              <input type="text" class="form-control" id="resNote" maxlength="500" />
+            </div>
+          </div>
+  
+          <h6 class="fw-bold border-bottom pb-2 mb-3">Chọn món đặt trước (không bắt buộc)</h6>
+          <div class="row g-2 mb-2">
+            <div class="col-sm-5">
+              <select class="form-select form-select-sm" id="resCategoryFilter"></select>
+            </div>
+            <div class="col-sm-7">
+              <input type="search" class="form-control form-control-sm" id="resProductSearch" placeholder="Tìm món..." />
+            </div>
+          </div>
+          <div id="resProductList" class="border rounded mb-3" style="max-height:240px; overflow-y:auto;"></div>
+  
+          <div class="bg-light border rounded p-3">
+            <div class="small fw-semibold text-muted mb-2">Món đã chọn</div>
+            <div id="resCartList"></div>
+            <div class="d-flex justify-content-between fw-bold pt-2 mt-2 border-top">
+              <span>Tạm tính</span>
+              <span id="resCartTotal">0 đ</span>
+            </div>
+          </div>
+  
+          <p class="small text-muted mt-3 mb-0">
+            Nhà hàng sẽ xếp bàn và liên hệ xác nhận qua số điện thoại bạn cung cấp.
+            Món đặt trước được thanh toán tại nhà hàng.
+          </p>
+        </div>
+  
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" class="btn btn-primary fw-bold" id="resSubmitBtn">Gửi yêu cầu đặt bàn</button>
+        </div>
+      </div>
     </div>
   </div>
 

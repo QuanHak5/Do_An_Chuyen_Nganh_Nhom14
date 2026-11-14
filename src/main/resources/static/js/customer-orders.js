@@ -18,6 +18,72 @@ function escapeHtml(str) {
     return String(str).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
+const CANCEL_DEADLINE_MINUTES = 60; // phải khớp CUSTOMER_CANCEL_DEADLINE_MINUTES ở backend
+
+function minutesUntil(isoString) {
+  return (new Date(isoString).getTime() - Date.now()) / 60000;
+}
+
+function canCancelReservation(order) {
+  return (
+    order.orderType === "RESERVATION" &&
+    order.status === "PENDING" &&
+    !!order.reservationTime &&
+    minutesUntil(order.reservationTime) >= CANCEL_DEADLINE_MINUTES
+  );
+}
+
+// Khối hiển thị giờ hẹn + nút hủy (chỉ xuất hiện ở đơn đặt bàn còn đang chờ)
+function renderReservationBlock(order) {
+  if (order.orderType !== "RESERVATION" || order.status !== "PENDING") return "";
+
+  const timeLine = `<div class="small mb-2" style="color:#8540f5;font-weight:600;">
+      📅 Giờ hẹn: ${formatDateTime(order.reservationTime)}
+      ${order.diningTable ? ` · ${escapeHtml(order.diningTable.name)}` : " · Chờ nhà hàng xếp bàn"}
+    </div>`;
+
+  if (canCancelReservation(order)) {
+    return `${timeLine}
+      <button class="btn btn-sm btn-outline-danger w-100 fw-bold mb-2" onclick="cancelMyReservation(${order.id})">
+        ❌ Hủy đặt bàn
+      </button>`;
+  }
+
+  return `${timeLine}
+    <button class="btn btn-sm btn-outline-secondary w-100 mb-1" disabled>❌ Hủy đặt bàn</button>
+    <div class="small text-muted mb-2">Chỉ hủy online được trước giờ hẹn ít nhất 1 giờ. Vui lòng gọi nhà hàng để được hỗ trợ.</div>`;
+}
+
+async function cancelMyReservation(orderId) {
+  const order = myOrdersData.find((o) => o.id === orderId);
+  if (!order) return;
+
+  // Kiểm tra lại ngay lúc bấm (trang có thể đã mở lâu)
+  if (!canCancelReservation(order)) {
+    alert("Đã quá hạn hủy online (cần hủy trước giờ hẹn ít nhất 1 giờ). Vui lòng gọi nhà hàng.");
+    await loadMyOrders();
+    return;
+  }
+
+  if (!confirm(`Bạn chắc chắn muốn hủy đặt bàn #${orderId} lúc ${formatDateTime(order.reservationTime)}?`)) return;
+
+  try {
+    const response = await apiFetch(`/orders/${orderId}/cancel-reservation`, { method: "PUT" });
+    const body = await readBody(response);
+
+    if (!response.ok) {
+      alert(typeof body === "string" ? body : "Hủy đặt bàn thất bại.");
+      await loadMyOrders();
+      return;
+    }
+
+    alert("Đã hủy đặt bàn thành công.");
+    await loadMyOrders();
+  } catch (err) {
+    alert("Lỗi kết nối: " + err.message);
+  }
+}
+
 // Gọi API lấy danh sách đơn của khách
 async function loadMyOrders() {
     const container = document.getElementById("myOrdersList");
@@ -64,6 +130,7 @@ async function loadMyOrders() {
                     <div class="card-body">
                         <div class="small text-muted mb-2">🕒 ${formatDateTime(order.orderTime)}</div>
                         <div class="small fw-bold text-danger mb-3 fs-6">Tổng: ${formatMoney(order.totalPrice)}</div>
+                        ${renderReservationBlock(order)}
                         
                         <!-- CHIA LÀM 2 NÚT BẤM -->
                         <div class="d-flex gap-2">
@@ -94,7 +161,8 @@ function showOrderDetail(orderId) {
     document.getElementById('modalOrderId').textContent = `#${order.id}`;
     document.getElementById('modalOrderTime').textContent = formatDateTime(order.orderTime);
     document.getElementById('modalOrderStatus').textContent = order.status;
-    document.getElementById('modalOrderType').textContent = order.orderType === 'DELIVERY' ? 'Giao hàng' : 'Tại bàn';
+    document.getElementById('modalOrderType').textContent =
+        { DELIVERY: 'Giao hàng', RESERVATION: 'Đặt bàn trước', DINE_IN: 'Tại bàn' }[order.orderType] || order.orderType;
     document.getElementById('modalOrderNote').textContent = escapeHtml(order.note || 'Không có');
     
     let addressInfo = "Không có thông tin";
@@ -154,5 +222,6 @@ function connectWebSocket() {
     document.getElementById("logoutBtn").addEventListener("click", logout);
 
     await loadMyOrders();
-    connectWebSocket(); 
+    connectWebSocket();
+    setInterval(loadMyOrders, 60000); // làm mới để nút Hủy tự khóa khi quá hạn 1 giờ
 })();

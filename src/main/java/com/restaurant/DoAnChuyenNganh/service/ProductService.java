@@ -39,6 +39,7 @@ public class ProductService {
                 .build();
             return productRepository.save(product);
     }
+    
     // 2. Hàm cập nhật sản phẩm đã có (Dùng cho PUT)
     public Product updateProduct(Integer id, ProductRequest request) {
         // Tìm món ăn cũ trong Database
@@ -52,9 +53,14 @@ public class ProductService {
         // Cập nhật thông tin mới
         existingProduct.setName(request.getName());
         existingProduct.setPrice(request.getPrice());
-        existingProduct.setImageUrl(request.getImageUrl());
         existingProduct.setStatus(request.getStatus());
         existingProduct.setCategory(category);
+
+        // FIX BUG 3: Chỉ cập nhật link ảnh nếu client có gửi link mới lên
+        String newImageUrl = request.getImageUrl();
+        if (newImageUrl != null && !newImageUrl.trim().isEmpty()) {
+            existingProduct.setImageUrl(newImageUrl.trim());
+        }
 
         return productRepository.save(existingProduct);
     }
