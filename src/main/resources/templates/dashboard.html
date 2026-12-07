@@ -9,39 +9,35 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/bb-design.css" />
 </head>
-<body>
-  <nav class="navbar navbar-dark app-navbar">
-    <div class="container-fluid">
-      <span class="navbar-brand mb-0">Bếp &amp; Bàn</span>
-      <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
+<body class="bb-page">
+  <nav class="bb-navbar" aria-label="Điều hướng chính">
+    <div class="bb-wrap bb-navbar-inner">
+      <a class="bb-brand" href="/"><span class="bb-brand-mark" aria-hidden="true">&amp;</span>Bếp &amp; Bàn</a>
+      <button type="button" class="btn btn-outline-primary btn-sm" id="logoutBtn">Đăng xuất</button>
     </div>
   </nav>
 
-  <div class="container py-5">
-    <div class="alert alert-info">
-      Đây là trang tạm của <strong>Phase 1</strong> để xác nhận đăng nhập/token hoạt
-      động đúng. Ở các Phase sau, mỗi role sẽ được điều hướng thẳng tới trang chức
-      năng thật của mình (<code>pos.html</code>, <code>index.html</code>,
-      <code>driver.html</code>) thay vì trang này.
-    </div>
+  <main class="bb-wrap bb-session">
+    <h1 class="bb-section-heading mb-3">Phiên đăng nhập</h1>
 
     <div class="card">
       <div class="card-body">
-        <h1 class="h4 mb-3">Xin chào, <span id="fullNameOrUsername">...</span></h1>
+        <h2 class="h5 mb-3">Xin chào, <span id="fullNameOrUsername">…</span></h2>
         <ul class="list-unstyled mb-4">
           <li><strong>Tên đăng nhập:</strong> <span id="username"></span></li>
-          <li><strong>Vai trò (role):</strong> <span id="role" class="badge text-bg-secondary"></span></li>
+          <li><strong>Vai trò:</strong> <span id="role" class="badge text-bg-secondary"></span></li>
           <li><strong>Token hết hạn lúc:</strong> <span id="expiresAt"></span></li>
         </ul>
 
         <button class="btn btn-outline-primary btn-sm" id="testApiBtn">
-          Test gọi API có bảo vệ (GET /api/accounts - chỉ ADMIN)
+          Kiểm tra API tài khoản (ADMIN)
         </button>
         <pre id="apiResult" class="mt-3 p-3 bg-light border rounded d-none"></pre>
       </div>
     </div>
-  </div>
+  </main>
 
   <script src="/js/auth.js"></script>
   <script>

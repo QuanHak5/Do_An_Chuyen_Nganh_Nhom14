@@ -6,8 +6,9 @@ function formatMoney(value) {
 
 function formatDateTime(isoString) {
     if (!isoString) return "";
-    const d = new Date(isoString);
+    const d = parseRestaurantTime(isoString);
     return d.toLocaleString("vi-VN", {
+        timeZone: RESTAURANT_TIME_ZONE,
         day: "2-digit", month: "2-digit", year: "numeric",
         hour: "2-digit", minute: "2-digit"
     });
@@ -21,7 +22,7 @@ function escapeHtml(str) {
 const CANCEL_DEADLINE_MINUTES = 60; // phải khớp CUSTOMER_CANCEL_DEADLINE_MINUTES ở backend
 
 function minutesUntil(isoString) {
-  return (new Date(isoString).getTime() - Date.now()) / 60000;
+  return (parseRestaurantTime(isoString).getTime() - Date.now()) / 60000;
 }
 
 function canCancelReservation(order) {
@@ -88,7 +89,6 @@ async function cancelMyReservation(orderId) {
 async function loadMyOrders() {
     const container = document.getElementById("myOrdersList");
     try {
-        console.log("Đang gọi API lấy danh sách đơn hàng...");
         
         // CHÚ Ý: Đường dẫn này phải khớp chính xác với OrderController
         const response = await apiFetch("/orders/customer");
@@ -96,18 +96,17 @@ async function loadMyOrders() {
 
         if (!response.ok) {
             console.error("Lỗi từ Backend:", orders);
-            container.innerHTML = `<div class="col-12 alert alert-danger">Lỗi Backend: ${typeof orders === 'string' ? orders : 'Không xác định'}</div>`;
+            container.innerHTML = `<div class="col-12 alert alert-danger">Không tải được đơn hàng (HTTP ${response.status}).</div>`;
             return;
         }
 
-        console.log("Dữ liệu nhận được:", orders);
 
         if (!orders || orders.length === 0) {
-            container.innerHTML = `<div class="col-12 text-center text-muted py-5">
+            container.innerHTML = `<div class="col-12"><div class="bb-empty">
                 <h5>Bạn chưa có đơn hàng nào.</h5>
                 <p>Hãy ra trang chủ và đặt thử một món nhé!</p>
                 <a href="/" class="btn btn-primary mt-2">Đặt món ngay</a>
-            </div>`;
+            </div></div>`;
             return;
         }
 
@@ -118,22 +117,24 @@ async function loadMyOrders() {
             // Kiểm tra xem đơn đã kết thúc chưa
             const isCompleted = order.status === 'DELIVERED' || order.status === 'CANCELLED';
             const chatBtnClass = isCompleted ? 'btn-outline-secondary' : 'btn-success text-white';
-            const chatBtnText = isCompleted ? 'Xem tin nhắn' : '💬 Chat ngay';
+            const chatBtnText = isCompleted ? 'Xem tin nhắn' : 'Nhắn tin';
 
             return `
             <div class="col-md-6 col-lg-4 mb-3">
-                <div class="card shadow-sm h-100 border-0" style="box-shadow: 0 4px 6px rgba(0,0,0,0.1) !important;">
-                    <div class="card-header d-flex justify-content-between align-items-center bg-white border-bottom-0 pt-3">
+                <div class="card bb-order-card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center gap-2">
                         <span class="fw-bold fs-5 text-primary">#${order.id}</span>
-                        <span class="badge bg-secondary fs-6">${order.status}</span>
+                        <span class="badge bb-status" data-status="${order.status}">${order.status}</span>
                     </div>
                     <div class="card-body">
-                        <div class="small text-muted mb-2">🕒 ${formatDateTime(order.orderTime)}</div>
-                        <div class="small fw-bold text-danger mb-3 fs-6">Tổng: ${formatMoney(order.totalPrice)}</div>
+                        <div class="small text-muted mb-2">${formatDateTime(order.orderTime)}</div>
+                        <div class="small fw-bold text-danger mb-2 fs-6">Tổng: ${formatMoney(order.totalPrice)}</div>
+                        <div class="small mb-3 ${order.paid ? 'text-success' : 'text-muted'}">${order.paid ? 'Đã thanh toán' : 'Chưa thanh toán'}</div>
+                        ${!order.paid && order.orderType === 'DELIVERY' && order.status !== 'CANCELLED' ? `<button class="btn btn-sm btn-warning w-100 mb-2" onclick="payWithVNPay(${order.id})">Thanh toán VNPay</button>` : ''}
                         ${renderReservationBlock(order)}
                         
                         <!-- CHIA LÀM 2 NÚT BẤM -->
-                        <div class="d-flex gap-2">
+                        <div class="bb-order-card-actions d-flex gap-2">
                             <button class="btn btn-sm btn-outline-primary w-100 fw-bold" onclick="showOrderDetail(${order.id})">
                                 Chi tiết
                             </button>
@@ -149,7 +150,7 @@ async function loadMyOrders() {
 
     } catch (err) {
         console.error("Lỗi mạng/Code:", err);
-        container.innerHTML = `<div class="col-12 alert alert-danger">Lỗi kết nối: ${err.message}</div>`;
+        container.innerHTML = `<div class="col-12 alert alert-danger">Lỗi kết nối: ${escapeHtml(err.message)}</div>`;
     }
 }
 
@@ -197,19 +198,14 @@ function showOrderDetail(orderId) {
 }
 
 // Bật bộ đàm lắng nghe real-time
-let stompClient = null;
 function connectWebSocket() {
-    const socket = new SockJS('/ws');
-    stompClient = Stomp.over(socket);
-    stompClient.debug = null; 
-    const token = localStorage.getItem("restaurant_token"); 
-
-    stompClient.connect({ 'Authorization': 'Bearer ' + token }, function () {
-        stompClient.subscribe('/topic/orders', function (message) {
+    connectRealtime(client => {
+        client.subscribe('/topic/orders', function (message) {
             if (message.body === "REFRESH") {
                 loadMyOrders(); 
             }
         });
+        loadMyOrders();
     });
 }
 

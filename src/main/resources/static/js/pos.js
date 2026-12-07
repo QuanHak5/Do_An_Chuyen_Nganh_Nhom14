@@ -58,21 +58,18 @@ const resState = {
 };
 
 let reservationModal = null;
-
-function toDatetimeLocalValue(date) {
-  const p = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}`;
-}
+let sendingOrder = false;
 
 function formatDateTime(value) {
   if (!value) return "Chưa rõ";
-  return new Date(value).toLocaleString("vi-VN", {
+  return parseRestaurantTime(value).toLocaleString("vi-VN", {
+    timeZone: RESTAURANT_TIME_ZONE,
     day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
   });
 }
 
 function isTableFree(table) {
-  return !findActiveOrderForTable(table.id) && table.status !== "RESERVED";
+  return table.status === "AVAILABLE" && !findActiveOrderForTable(table.id);
 }
 
 async function loadAllData() {
@@ -81,22 +78,16 @@ async function loadAllData() {
     apiFetch("/categories"),
     apiFetch("/products"),
     apiFetch("/orders"),
-    apiFetch("/accounts") 
+    apiFetch("/accounts/drivers")
   ]);
 
-  state.tables = await readBody(tablesRes);
-  state.categories = await readBody(categoriesRes);
-  state.products = await readBody(productsRes);
-  state.orders = await readBody(ordersRes);
-  
-  const allAccounts = await readBody(driversRes);
-  state.drivers = Array.isArray(allAccounts) ? allAccounts.filter(acc => acc.role === 'DRIVER') : [];
+  [state.tables, state.categories, state.products, state.orders, state.drivers] = await Promise.all(
+    [tablesRes, categoriesRes, productsRes, ordersRes, driversRes].map(readList));
 }
 
 async function refreshOrdersAndTables() {
   const [tablesRes, ordersRes] = await Promise.all([apiFetch("/tables"), apiFetch("/orders")]);
-  state.tables = await readBody(tablesRes);
-  state.orders = await readBody(ordersRes);
+  [state.tables, state.orders] = await Promise.all([readList(tablesRes), readList(ordersRes)]);
 }
 
 // ========================================
@@ -126,19 +117,25 @@ function renderTables() {
 
     if (activeOrder && activeOrder.orderType === 'RESERVATION') {
         cardClass = " table-card--reserved";
-        const resTime = activeOrder.reservationTime ? new Date(activeOrder.reservationTime).toLocaleTimeString("vi-VN", {hour: '2-digit', minute: '2-digit'}) : "Chưa rõ";
-        statusHtml = `<span class="table-card-status">Khách đến: ${resTime}</span>`;
+        const resTime = activeOrder.reservationTime ? parseRestaurantTime(activeOrder.reservationTime).toLocaleTimeString("vi-VN", {
+          timeZone: RESTAURANT_TIME_ZONE, hour: "2-digit", minute: "2-digit"
+        }) : "Chưa rõ";
+        statusHtml = `<span class="table-card-status">Đã đặt trước</span><span class="table-card-capacity">Khách đến: ${resTime}</span>`;
     } else if (activeOrder) {
         cardClass = " table-card--busy";
-        statusHtml = `<span class="table-card-total">${formatMoney(activeOrder.totalPrice)}</span>`;
+        statusHtml = `<span class="table-card-status">Đang phục vụ</span><span class="table-card-total">${formatMoney(activeOrder.totalPrice)}</span>`;
     } else if (table.status === 'RESERVED') {
         cardClass = " table-card--reserved";
         statusHtml = `<span class="table-card-status">Đã đặt trước</span>`;
+    } else if (table.status === 'OCCUPIED') {
+        cardClass = " table-card--busy";
+        statusHtml = `<span class="table-card-status">Đang phục vụ</span>`;
     }
 
     const card = document.createElement("button");
     card.type = "button";
     card.className = "table-card" + cardClass + (isSelected ? " table-card--selected" : "");
+    card.setAttribute("aria-pressed", String(isSelected));
     card.innerHTML = `
       <span class="table-card-name">${escapeHtml(table.name)}</span>
       <span class="table-card-capacity">${capacity} chỗ</span>
@@ -200,6 +197,10 @@ function renderDeliveryOrders() {
 }
 
 function renderDriverAssignBlock(order) {
+  if (!["SERVED", "PAID", "DELIVERING"].includes(order.status)) {
+    const next = order.status === "PENDING" ? "COOKING" : "SERVED";
+    return `<button class="btn btn-sm btn-outline-primary mt-2" onclick="prepareDelivery(${order.id}, '${next}')">${next === "COOKING" ? "Bắt đầu chế biến" : "Đã chuẩn bị xong"}</button>`;
+  }
   if (order.driver) {
     return `<div class="mt-2 small text-success fw-bold">
               Tài xế: ${escapeHtml(order.driver.fullName || order.driver.username)}
@@ -242,10 +243,20 @@ async function assignDriverToSelectedOrder(orderId, driverId) {
   }
 }
 
+async function prepareDelivery(orderId, status) {
+  try {
+    const response = await apiFetch(`/admin/orders/${orderId}/status?status=${status}`, { method: "PUT" });
+    if (!response.ok) { alert(await readBody(response)); return; }
+    await refreshOrdersAndTables();
+    renderTables();
+  } catch (error) { alert(error.message); }
+}
+
 // ========================================
 // ĐIỀU HƯỚNG BẢNG ĐIỀU KHIỂN (PANEL)
 // ========================================
 function selectTable(tableId) {
+  if (sendingOrder) return;
   state.selectedTableId = tableId;
   state.cart = [];
   state.selectedCategoryId = "ALL";
@@ -255,6 +266,7 @@ function selectTable(tableId) {
 }
 
 function switchPanelMode(mode) {
+  if (sendingOrder) return;
   state.panelMode = mode;
   renderOrderPanel();
 }
@@ -281,17 +293,17 @@ function renderOrderPanel() {
 function renderTableOverview(panel, table) {
   const activeOrder = findActiveOrderForTable(table.id);
   const isReservation = !!activeOrder && activeOrder.orderType === "RESERVATION";
-  const canReserve = !activeOrder && table.status !== "RESERVED";
-  const staleReserved = !activeOrder && table.status === "RESERVED"; // bàn kẹt trạng thái tím
+  const canReserve = isTableFree(table);
+  const staleTable = !activeOrder && table.status !== "AVAILABLE";
 
-  const purpleBadge = (text) =>
-    `<span class="badge fs-6" style="background-color:#8540f5;color:white;">${text}</span>`;
+  const reservationBadge = (text) =>
+    `<span class="badge bg-warning">${text}</span>`;
 
   let badge;
-  if (isReservation) badge = purpleBadge(`Đã đặt trước · #${activeOrder.id}`);
-  else if (activeOrder) badge = `<span class="badge text-bg-warning fs-6">Đang có đơn #${activeOrder.id}</span>`;
-  else if (staleReserved) badge = purpleBadge("Đã đặt trước");
-  else badge = `<span class="badge text-bg-success fs-6">Bàn trống</span>`;
+  if (isReservation) badge = reservationBadge(`Đã đặt trước · #${activeOrder.id}`);
+  else if (activeOrder) badge = `<span class="badge bg-warning">Đang có đơn #${activeOrder.id}</span>`;
+  else if (staleTable) badge = reservationBadge("Bàn chưa sẵn sàng");
+  else badge = `<span class="badge bg-success">Bàn trống</span>`;
 
   let buttons;
   if (isReservation) {
@@ -299,19 +311,16 @@ function renderTableOverview(panel, table) {
       <button class="btn btn-success flex-fill py-3 fw-bold shadow-sm" onclick="checkInReservation(${activeOrder.id})">
         ✅ Khách đã đến
       </button>
-      <button class="btn btn-primary flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('ADD_ITEM')">
-        + Thêm món
-      </button>
       <button class="btn btn-outline-danger flex-fill py-3 fw-bold shadow-sm" onclick="cancelReservation(${activeOrder.id})">
         ❌ Hủy đặt bàn
       </button>`;
   } else {
     buttons = `
-      <button class="btn btn-primary flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('ADD_ITEM')">
+      ${!staleTable ? `<button class="btn btn-primary flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('ADD_ITEM')">
         + Thêm món
-      </button>
+      </button>` : ""}
       ${canReserve ? `
-      <button class="btn flex-fill py-3 fw-bold shadow-sm text-white" style="background-color:#8540f5;"
+      <button class="btn btn-outline-primary flex-fill py-3 fw-bold"
               onclick="openReservationModal(${table.id})">📅 Đặt bàn</button>` : ""}
       ${activeOrder ? `
       <button class="btn btn-warning flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('PAYMENT')">
@@ -322,10 +331,10 @@ function renderTableOverview(panel, table) {
   let body;
   if (activeOrder) {
     body = (isReservation ? renderReservationInfoBlock(activeOrder) : "") + renderExistingOrderBlock(activeOrder);
-  } else if (staleReserved) {
+  } else if (staleTable) {
     body = `
       <div class="alert alert-warning">
-        Bàn đang ở trạng thái "Đã đặt trước" nhưng không có đơn đặt bàn nào còn hiệu lực.
+        Bàn đang bận nhưng không có đơn còn hiệu lực.
         <button class="btn btn-sm btn-warning ms-2" onclick="releaseStaleTable(${table.id})">Giải phóng bàn</button>
       </div>`;
   } else {
@@ -347,8 +356,8 @@ function renderTableOverview(panel, table) {
 
 function renderReservationInfoBlock(order) {
   return `
-    <div class="p-3 mb-3 rounded border" style="border-color:#8540f5 !important; background:#f6f0ff;">
-      <div class="fw-bold mb-2" style="color:#8540f5;">Thông tin đặt bàn</div>
+    <div class="p-3 mb-3 bb-reservation-note">
+      <div class="fw-bold mb-2">Thông tin đặt bàn</div>
       <div class="small"><strong>Khách:</strong> ${escapeHtml(order.customerName || "—")}
         &nbsp;|&nbsp; <strong>SĐT:</strong> ${escapeHtml(order.customerPhone || "—")}</div>
       <div class="small"><strong>Giờ hẹn:</strong> ${formatDateTime(order.reservationTime)}</div>
@@ -378,8 +387,8 @@ function renderAddItemView(panel, table) {
         <span class="fw-semibold">Tạm tính</span>
         <span class="fw-bold fs-5 text-danger" id="cartSubtotal">0 đ</span>
       </div>
-      <button type="button" class="btn btn-primary w-100 mt-3 fw-bold" id="submitOrderBtn">
-        Gửi bếp${activeOrder ? " (gộp vào đơn hiện tại)" : ""}
+      <button type="button" class="btn btn-primary w-100 mt-3 fw-bold" id="submitOrderBtn" ${sendingOrder ? "disabled" : ""}>
+        ${sendingOrder ? "Đang gửi..." : (activeOrder ? "Gửi bếp (gộp vào đơn hiện tại)" : "Gửi bếp")}
       </button>
     </div>
   `;
@@ -441,7 +450,7 @@ function renderExistingOrderBlock(order) {
         <button class="btn btn-sm btn-outline-primary py-0" onclick="showOrderDetail(${order.id})">Chi tiết</button>
       </div>
       
-      <div style="max-height: 250px; overflow-y: auto;">
+      <div class="bb-pos-scroll">
         ${rows || '<div class="small text-muted">Chưa có món nào</div>'}
       </div>
       
@@ -548,18 +557,19 @@ function renderProductGrid() {
   container.innerHTML = filtered
     .map((p) => {
       const outOfStock = p.status === "OUT_OF_STOCK";
-      const imgUrl = p.imageUrl ? p.imageUrl : 'https://via.placeholder.com/150?text=Chua+co+anh';
+      const image = p.imageUrl
+        ? `<img src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.name)}" class="bb-pos-product-media" loading="lazy">`
+        : `<span class="bb-pos-product-media bb-pos-product-placeholder" aria-hidden="true">${escapeHtml(p.name.charAt(0))}</span>`;
       
       return `
       <button type="button"
-        class="product-tile ${outOfStock ? "product-tile--disabled" : ""} p-2 d-flex flex-column align-items-center bg-white shadow-sm border"
+        class="btn product-tile ${outOfStock ? "product-tile--disabled" : ""} p-2 d-flex flex-column align-items-center bg-white shadow-sm border"
         data-product-id="${p.id}"
-        style="border-radius: 8px; position: relative; overflow: hidden; min-height: 160px;"
         ${outOfStock ? "disabled" : ""}>
         
-        <img src="${imgUrl}" alt="${escapeHtml(p.name)}" style="width: 100%; height: 90px; object-fit: cover; border-radius: 4px;">
+        ${image}
         
-        <span class="product-tile-name fw-semibold mt-2 text-truncate w-100" style="font-size: 0.9rem;">${escapeHtml(p.name)}</span>
+        <span class="product-tile-name fw-semibold mt-2 text-truncate w-100">${escapeHtml(p.name)}</span>
         <span class="product-tile-price text-danger small fw-bold">${formatMoney(p.price)}</span>
         
         ${outOfStock ? '<span class="product-tile-badge badge bg-secondary position-absolute top-0 end-0 m-1">Hết hàng</span>' : ""}
@@ -639,12 +649,14 @@ function renderCart() {
 }
 
 async function submitOrder() {
+  if (sendingOrder) return;
   if (state.cart.length === 0) {
     alert("Chưa chọn món nào để gửi.");
     return;
   }
 
   const submitBtn = document.getElementById("submitOrderBtn");
+  sendingOrder = true;
   submitBtn.disabled = true;
   submitBtn.textContent = "Đang gửi...";
 
@@ -678,8 +690,12 @@ async function submitOrder() {
   } catch (err) {
     alert("Lỗi kết nối: " + err.message);
   } finally {
-    submitBtn.disabled = false;
-    submitBtn.textContent = "Gửi bếp";
+    sendingOrder = false;
+    const currentButton = document.getElementById("submitOrderBtn");
+    if (currentButton) {
+      currentButton.disabled = false;
+      currentButton.textContent = findActiveOrderForTable(state.selectedTableId) ? "Gửi bếp (gộp vào đơn hiện tại)" : "Gửi bếp";
+    }
   }
 }
 
@@ -730,29 +746,19 @@ function showOrderDetail(orderId) {
 // ========================================
 // WEBSOCKET (STOMP)
 // ========================================
-let stompClient = null;
-
 function connectWebSocket() {
-  const socket = new SockJS('/ws');
-  stompClient = Stomp.over(socket);
-  stompClient.debug = null; 
-
-  const token = getToken();
-
-  stompClient.connect({ 'Authorization': 'Bearer ' + token }, function (frame) {
-    console.log('Đã kết nối WebSocket cập nhật đơn hàng.');
-
-    stompClient.subscribe('/topic/orders', async function (message) {
-      if (message.body === "REFRESH") {
-        await refreshOrdersAndTables();
-        renderTables();
-        if (state.selectedTableId) {
-            renderOrderPanel();
-        }
-      }
-    });
-  }, function(error) {
-    console.error("Lỗi WebSocket:", error);
+  async function refresh() {
+    try {
+      await refreshOrdersAndTables();
+      renderTables();
+      if (state.selectedTableId) renderOrderPanel();
+    } catch (error) {
+      console.error("Không cập nhật được sơ đồ bàn:", error.message);
+    }
+  }
+  connectRealtime(client => {
+    client.subscribe('/topic/orders', message => { if (message.body === "REFRESH") refresh(); });
+    refresh();
   });
 }
 
@@ -922,7 +928,7 @@ async function submitReservationFromPOS() {
     return alert("Số điện thoại không hợp lệ (VD: 0912345678).");
   }
   if (!reservationTime) return alert("Vui lòng chọn giờ hẹn.");
-  if (new Date(reservationTime) < new Date()) return alert("Giờ hẹn phải ở trong tương lai.");
+  if (!(parseRestaurantTime(reservationTime) > new Date())) return alert("Giờ hẹn phải ở trong tương lai.");
 
   const payload = {
     orderType: "RESERVATION",
@@ -1053,10 +1059,10 @@ function renderOnlineReservations() {
   container.innerHTML = pending
     .map(
       (o) => `
-      <div class="mb-2 p-2 border rounded bg-white" style="border-left:4px solid #8540f5 !important;">
+      <div class="mb-2 p-2 bb-reservation-note">
         <div class="d-flex justify-content-between">
           <span class="fw-semibold small">#${o.id} - ${escapeHtml(o.customerName || "Khách")}</span>
-          <span class="small fw-bold" style="color:#8540f5;">${formatDateTime(o.reservationTime)}</span>
+          <span class="small fw-bold">${formatDateTime(o.reservationTime)}</span>
         </div>
         <div class="text-muted small">${escapeHtml(o.customerPhone || "")}
           ${(o.orderDetails || []).length ? ` · ${(o.orderDetails || []).length} món đặt trước` : ""}</div>
@@ -1065,7 +1071,7 @@ function renderOnlineReservations() {
           <select class="form-select form-select-sm" data-res-table-select="${o.id}">
             <option value="">-- Chọn bàn --</option>${tableOptions}
           </select>
-          <button class="btn btn-sm text-white text-nowrap py-0" style="background-color:#8540f5;"
+          <button class="btn btn-sm btn-primary text-nowrap"
                   data-res-assign="${o.id}">Xếp bàn</button>
           <button class="btn btn-sm btn-outline-danger text-nowrap py-0" data-res-cancel="${o.id}">Hủy</button>
         </div>
@@ -1117,6 +1123,7 @@ async function assignTableToReservation(orderId, tableId) {
     document.getElementById("logoutBtn").addEventListener("click", logout);
 
     if (currentUser.role === "ADMIN") {
+      document.getElementById("revenueLink")?.classList.remove("d-none");
       const menuLink = document.getElementById("menuLink");
       if (menuLink) menuLink.classList.remove("d-none");
       
@@ -1139,6 +1146,6 @@ async function assignTableToReservation(orderId, tableId) {
   } catch (err) {
     console.error("Lỗi khởi động POS:", err);
     document.getElementById("tableGrid").innerHTML =
-      `<div class="alert alert-danger">Không tải được dữ liệu: ${err.message}</div>`;
+      `<div class="alert alert-danger">Không tải được dữ liệu: ${escapeHtml(err.message)}</div>`;
   }
 })();

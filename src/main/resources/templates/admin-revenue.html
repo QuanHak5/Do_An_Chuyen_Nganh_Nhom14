@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doanh thu - Bếp &amp; Bàn</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/bb-design.css" />
+  <link rel="stylesheet" href="/css/revenue.css" />
+</head>
+<body class="bb-page bb-ops bb-admin bb-revenue">
+  <nav th:replace="~{fragments/ops-nav :: navigation('revenue')}"></nav>
+  <header class="bb-ops-top">
+    <span class="bb-ops-top-title">Quản trị nhà hàng</span>
+    <div class="bb-navbar-actions">
+      <span class="bb-user-label" id="currentUserLabel"></span>
+      <button type="button" class="btn btn-outline-primary btn-sm" id="logoutBtn">Đăng xuất</button>
+    </div>
+  </header>
+
+  <main class="bb-ops-main" id="revenueDashboard" hidden>
+    <header class="bb-ops-header">
+      <h1 class="bb-section-heading">Thống kê doanh thu</h1>
+      <p class="bb-section-copy">Đối chiếu khoản đã thu và tình hình đơn hàng theo giờ Việt Nam.</p>
+    </header>
+
+    <form id="revenueFilters" class="bb-revenue-filters">
+      <div class="bb-revenue-presets" role="group" aria-label="Khoảng thời gian">
+        <button type="button" class="btn btn-outline-primary btn-sm" data-revenue-preset="today" aria-pressed="false">Hôm nay</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-revenue-preset="last7" aria-pressed="true">7 ngày gần nhất</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-revenue-preset="month" aria-pressed="false">Tháng này</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-revenue-preset="custom" aria-pressed="false">Tùy chọn</button>
+      </div>
+      <div class="bb-revenue-dates">
+        <div>
+          <label for="revenueFrom" class="form-label">Từ ngày</label>
+          <input type="date" id="revenueFrom" class="form-control" min="1000-01-01" max="9999-12-30" required />
+        </div>
+        <div>
+          <label for="revenueTo" class="form-label">Đến ngày</label>
+          <input type="date" id="revenueTo" class="form-control" min="1000-01-01" max="9999-12-30" required />
+        </div>
+        <div>
+          <label for="revenueGranularity" class="form-label">Biểu đồ theo</label>
+          <select id="revenueGranularity" class="form-select">
+            <option value="DAY">Ngày</option>
+            <option value="WEEK">Tuần</option>
+            <option value="MONTH">Tháng</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Áp dụng</button>
+      </div>
+    </form>
+
+    <div id="revenueLoading" class="bb-loading mt-3" role="status" hidden>
+      <span class="spinner-border" aria-hidden="true"></span>Đang tải thống kê…
+    </div>
+    <p id="revenueError" class="alert alert-danger mt-3" role="alert" hidden></p>
+
+    <div id="revenueResults" hidden>
+      <div class="bb-revenue-overview">
+        <h2>Toàn cảnh</h2>
+        <span id="revenueRangeLabel" class="bb-revenue-range" aria-live="polite"></span>
+      </div>
+      <div class="bb-revenue-kpis">
+        <section class="bb-revenue-kpi bb-revenue-kpi-primary"><h3>Doanh thu đã thu</h3><p data-revenue-value="revenue">—</p><small>Theo ngày ghi nhận thanh toán</small></section>
+        <section class="bb-revenue-kpi"><h3>Đơn đã thanh toán</h3><p data-revenue-value="paidOrders">—</p><small>Theo ngày ghi nhận thanh toán</small></section>
+        <section class="bb-revenue-kpi"><h3>Trung bình mỗi đơn đã thu</h3><p data-revenue-value="averagePaidOrder">—</p><small>Doanh thu / số đơn đã thanh toán</small></section>
+        <section class="bb-revenue-kpi"><h3>Đang xử lý</h3><p data-revenue-value="processingOrders">—</p><small>Đơn tạo trong kỳ</small></section>
+        <section class="bb-revenue-kpi"><h3>Đã hủy</h3><p data-revenue-value="cancelledOrders">—</p><small>Đơn tạo trong kỳ</small></section>
+        <section class="bb-revenue-kpi"><h3>Giao hàng</h3><p data-revenue-value="deliveryOrders">—</p><small>Đơn giao hàng tạo trong kỳ</small></section>
+        <section class="bb-revenue-kpi"><h3>Tại bàn trực tiếp</h3><p data-revenue-value="dineInOrders">—</p><small>Đơn tại bàn tạo trong kỳ</small></section>
+      </div>
+      <p id="revenueLegacy" class="alert alert-warning mt-3 mb-0" role="status" hidden></p>
+
+      <div class="bb-revenue-charts">
+        <section class="bb-revenue-panel bb-revenue-trend">
+          <header><h2>Xu hướng doanh thu</h2><p>Theo thời điểm ghi nhận thanh toán</p></header>
+          <div id="revenueTrendChart" class="bb-revenue-chart" hidden></div>
+          <p id="revenueTrendEmpty" class="bb-empty mb-0" hidden>Chưa có giao dịch được ghi nhận trong khoảng ngày này.</p>
+          <details id="revenueTrendDetails" hidden>
+            <summary>Xem số liệu từng kỳ</summary>
+            <div class="table-responsive">
+              <table class="table align-middle mb-0">
+                <thead><tr><th scope="col">Kỳ</th><th scope="col" class="text-end">Đơn đã thu</th><th scope="col" class="text-end">Doanh thu</th></tr></thead>
+                <tbody id="revenuePeriodRows"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+        <section class="bb-revenue-panel">
+          <header><h2>Doanh thu theo loại đơn</h2><p>Đặt bàn được phân loại theo nguồn đặt ban đầu</p></header>
+          <div id="revenueByType" class="bb-revenue-bars"></div>
+        </section>
+        <section class="bb-revenue-panel bb-revenue-top">
+          <header><h2>Top 5 món bán chạy</h2><p>Xếp theo số lượng món trong các đơn đã thu</p></header>
+          <p id="revenueTopEmpty" class="bb-empty mb-0" hidden>Chưa có món bán được ghi nhận trong kỳ.</p>
+          <div id="revenueTopTable" class="table-responsive" hidden>
+            <table class="table align-middle mb-0">
+              <thead><tr><th scope="col">Món</th><th scope="col" class="text-end">Số lượng</th><th scope="col" class="text-end">Thành tiền món</th></tr></thead>
+              <tbody id="revenueTopRows"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="bb-revenue-panel">
+          <header><h2>Trạng thái đơn hàng</h2><p>Trạng thái hiện tại của đơn tạo trong kỳ · <span id="revenueOrderCount"></span> đơn</p></header>
+          <div id="revenueByStatus" class="bb-revenue-bars"></div>
+        </section>
+      </div>
+      <p class="bb-revenue-footnote">Doanh thu là tổng tiền đã thu. Hệ thống hiện chưa ghi nhận dữ liệu hoàn tiền.</p>
+    </div>
+  </main>
+  <script src="/js/auth.js"></script>
+  <script src="/js/bb-ui.js"></script>
+  <script src="/js/revenue.js"></script>
+</body>
+</html>

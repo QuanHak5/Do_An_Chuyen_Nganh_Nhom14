@@ -30,7 +30,7 @@ public class OrderController {
         try {
             Order order = orderService.createOrder(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(order);
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -41,7 +41,7 @@ public class OrderController {
     public ResponseEntity<?> cancelMyReservation(@PathVariable Integer id) {
         try {
             return ResponseEntity.ok(orderService.cancelReservationByCustomer(id));
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -60,8 +60,8 @@ public class OrderController {
 
     @PreAuthorize("hasAuthority('DRIVER')")
     @PutMapping("/{id}/delivered")
-    public Order confirmDelivery(@PathVariable Integer id, @RequestParam Integer driverId) {
-        return orderService.confirmDelivery(id, driverId);
+    public Order confirmDelivery(@PathVariable Integer id) {
+        return orderService.confirmDelivery(id);
     }
     @PreAuthorize("hasAnyAuthority('ADMIN', 'STAFF')")
     @PutMapping("/{id}/pay-cash")
@@ -69,7 +69,7 @@ public class OrderController {
         try {
             Order order = orderService.payOrderWithCash(id);
             return ResponseEntity.ok(order);
-        } catch (Exception e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body("Lỗi thanh toán: " + e.getMessage());
         }
     }

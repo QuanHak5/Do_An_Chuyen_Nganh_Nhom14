@@ -1,24 +1,4 @@
-/**
- * driver.js
- * Logic cho driver.html (Phase 5 - Driver App, mobile-first).
- * Yêu cầu js/auth.js đã được load trước file này.
- *
- * LƯU Ý QUAN TRỌNG VỀ BACKEND:
- * - JWT chỉ chứa "sub" (username) và "role", KHÔNG chứa id tài khoản. Backend
- *   cũng không có API "lấy thông tin tài khoản của chính mình" (GET /api/accounts/{id}
- *   chỉ dành cho ADMIN). Vì vậy Frontend không thể biết trực tiếp "id tài xế của tôi".
- * - Giải pháp: Order.driver được Backend serialize đầy đủ (Account, trừ password
- *   WRITE_ONLY), nên mỗi đơn hàng trong GET /api/orders đã có sẵn driver.username
- *   VÀ driver.id. Ta lọc "đơn của tôi" bằng cách so driver.username với username
- *   trong token, và khi cần gọi API xác nhận giao hàng (yêu cầu driverId dạng số),
- *   ta lấy driverId ngay từ order.driver.id của chính đơn đó - không cần tra cứu gì thêm.
- * - GET /api/orders hiện trả về TẤT CẢ đơn hàng cho bất kỳ ai đã đăng nhập (không
- *   giới hạn theo role trong SecurityConfig), nghĩa là tài khoản DRIVER hiện có thể
- *   nhìn thấy toàn bộ đơn hàng của mọi khách, kể cả đơn chưa/không được giao cho
- *   mình. Đây là một lỗ hổng thật của Backend, tôi lọc ở Frontend cho đúng nghiệp vụ,
- *   nhưng đây không phải là biện pháp bảo mật - Backend nên giới hạn lại API này.
- */
-
+/** Driver orders are filtered by the server; delivery identity is taken from JWT. */
 const state = {
   orders: [],
   activeTab: "DELIVERING", // "DELIVERING" | "DELIVERED"
@@ -49,7 +29,7 @@ function formatTime(isoString) {
 // ========================================
 async function loadMyOrders() {
   const response = await apiFetch("/orders");
-  const allOrders = await readBody(response);
+  const allOrders = await readList(response);
 
   state.orders = allOrders.filter(
     (o) => o.orderType === "DELIVERY" && o.driver && o.driver.username === state.currentUser.username
@@ -66,8 +46,13 @@ function getVisibleOrders() {
 // RENDER
 // ========================================
 function renderTabs() {
-  document.getElementById("tabDelivering").classList.toggle("tab-btn--active", state.activeTab === "DELIVERING");
-  document.getElementById("tabDelivered").classList.toggle("tab-btn--active", state.activeTab === "DELIVERED");
+  const deliveringTab = document.getElementById("tabDelivering");
+  const deliveredTab = document.getElementById("tabDelivered");
+  const isDelivering = state.activeTab === "DELIVERING";
+  deliveringTab.classList.toggle("tab-btn--active", isDelivering);
+  deliveringTab.setAttribute("aria-pressed", String(isDelivering));
+  deliveredTab.classList.toggle("tab-btn--active", !isDelivering);
+  deliveredTab.setAttribute("aria-pressed", String(!isDelivering));
 
   const deliveringCount = state.orders.filter((o) => o.status === "DELIVERING").length;
   document.getElementById("deliveringBadge").textContent = deliveringCount;
@@ -90,7 +75,8 @@ function renderOrderList() {
   container.querySelectorAll("[data-toggle-details]").forEach((el) => {
     el.addEventListener("click", () => {
       const body = document.getElementById(`details-${el.dataset.toggleDetails}`);
-      body.classList.toggle("d-none");
+      const isHidden = body.classList.toggle("d-none");
+      body.previousElementSibling.setAttribute("aria-expanded", String(!isHidden));
     });
   });
 
@@ -115,8 +101,8 @@ function renderOrderCard(order) {
     : null;
 
   return `
-    <div class="driver-card">
-      <div class="d-flex justify-content-between align-items-start" data-toggle-details="${order.id}">
+    <article class="driver-card" aria-label="Đơn #${order.id}">
+      <div class="bb-driver-order-heading" data-toggle-details="${order.id}">
         <div>
           <span class="driver-card-id">Đơn #${order.id}</span>
           <span class="driver-card-time">${formatTime(order.orderTime)}</span>
@@ -126,10 +112,10 @@ function renderOrderCard(order) {
 
       <div class="driver-card-address mt-2">
         <div class="fw-semibold">${escapeHtml(order.customerName || "Khách hàng")}</div>
-        <div class="text-muted small">${escapeHtml(order.deliveryAddress || "Không có địa chỉ")}</div>
+        <div class="bb-driver-address-text">${escapeHtml(order.deliveryAddress || "Không có địa chỉ")}</div>
       </div>
 
-      <div class="d-flex gap-2 mt-3">
+      <div class="bb-driver-actions">
         <a href="tel:${escapeHtml(order.customerPhone || "")}" class="btn btn-outline-secondary btn-sm flex-fill">
           Gọi ${escapeHtml(order.customerPhone || "")}
         </a>
@@ -138,10 +124,10 @@ function renderOrderCard(order) {
             ? `<a href="${mapsUrl}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm flex-fill">Chỉ đường</a>`
             : ""
         }
-        <a href="/chat?orderId=${order.id}" target="_blank" class="btn btn-outline-secondary btn-sm flex-fill">Chat</a>
+        <a href="/chat?orderId=${order.id}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm flex-fill">Chat</a>
       </div>
 
-      <button type="button" class="btn-link-details mt-2" data-toggle-details="${order.id}">
+      <button type="button" class="btn-link-details mt-2" data-toggle-details="${order.id}" aria-expanded="false" aria-controls="details-${order.id}">
         Xem chi tiết món ăn
       </button>
       <div id="details-${order.id}" class="d-none mt-2 driver-card-details">
@@ -156,7 +142,7 @@ function renderOrderCard(order) {
              </button>`
           : `<div class="driver-card-done mt-3">✓ Đã giao thành công</div>`
       }
-    </div>
+    </article>
   `;
 }
 
@@ -172,8 +158,8 @@ async function confirmDelivered(orderId) {
   }
 
   try {
-    // driverId lấy trực tiếp từ order.driver.id của chính đơn này (xem ghi chú đầu file)
-    const response = await apiFetch(`/orders/${orderId}/delivered?driverId=${order.driver.id}`, {
+    // Server xác định tài xế từ JWT.
+    const response = await apiFetch(`/orders/${orderId}/delivered`, {
       method: "PUT",
     });
     const body = await readBody(response);
@@ -212,18 +198,17 @@ async function confirmDelivered(orderId) {
     renderTabs();
     renderOrderList();
   });
-  document.getElementById("refreshBtn").addEventListener("click", async () => {
-    await loadMyOrders();
-    renderTabs();
-    renderOrderList();
-  });
+  document.getElementById("refreshBtn").addEventListener("click", refreshOrderList);
+  await refreshOrderList();
+})();
 
+async function refreshOrderList() {
   try {
     await loadMyOrders();
     renderTabs();
     renderOrderList();
   } catch (err) {
     document.getElementById("orderList").innerHTML =
-      `<div class="alert alert-danger m-3">Không tải được đơn hàng: ${err.message}</div>`;
+      `<div class="alert alert-danger m-3">Không tải được đơn hàng: ${escapeHtml(err.message)}</div>`;
   }
-})();
+}

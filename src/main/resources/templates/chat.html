@@ -9,35 +9,37 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/bb-design.css" />
   <!-- SockJS: giả lập WebSocket, tự fallback sang polling nếu mạng/trình duyệt chặn WS thuần -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.3.0/sockjs.js"></script>
   <!-- stomp.js: thư viện STOMP client cổ điển, đúng API stompClient.connect()/.send()/.subscribe() -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
 </head>
-<body>
-  <nav class="navbar navbar-dark app-navbar">
-    <div class="container-fluid">
-      <span class="navbar-brand mb-0">Bếp &amp; Bàn - Chat hỗ trợ</span>
-      <div class="d-flex align-items-center gap-3">
-        <a href="/pos" class="link-light small text-decoration-none">← Về POS</a>
-        <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
+<body class="bb-page bb-chat-page">
+  <nav class="bb-navbar" aria-label="Điều hướng trò chuyện">
+    <div class="bb-wrap bb-navbar-inner">
+      <a class="bb-brand" href="/"><span class="bb-brand-mark" aria-hidden="true">&amp;</span>Bếp &amp; Bàn</a>
+      <div class="bb-navbar-actions">
+        <a id="chatBackLink" href="/pos" class="btn btn-outline-primary btn-sm">← Về POS</a>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="logoutBtn">Đăng xuất</button>
       </div>
     </div>
   </nav>
 
-  <div class="container py-4 d-flex justify-content-center">
-    <div class="card chat-card">
-      <div class="card-header d-flex justify-content-between align-items-center">
-        <span>Đơn hàng #<span id="chatOrderId">-</span></span>
-        <span id="chatStatus" class="badge text-bg-secondary">Đang kết nối...</span>
-      </div>
-      <div id="chatMessages" class="card-body chat-messages"></div>
+  <main class="bb-chat-main">
+    <article class="card chat-card">
+      <header class="card-header d-flex justify-content-between align-items-center">
+        <h1 class="h6 fw-bold mb-0">Trò chuyện · Đơn #<span id="chatOrderId">—</span></h1>
+        <span id="chatStatus" class="badge text-bg-secondary" role="status">Đang kết nối…</span>
+      </header>
+      <div id="chatMessages" class="card-body chat-messages" role="log" aria-label="Tin nhắn" aria-live="polite"></div>
       <div class="card-footer d-flex gap-2">
-        <input type="text" id="chatInput" class="form-control" placeholder="Nhập tin nhắn..." autocomplete="off" />
-        <button type="button" id="chatSendBtn" class="btn btn-primary">Gửi</button>
+        <label for="chatInput" class="visually-hidden">Tin nhắn</label>
+        <input type="text" id="chatInput" class="form-control" placeholder="Nhập tin nhắn…" autocomplete="off" disabled />
+        <button type="button" id="chatSendBtn" class="btn btn-primary" disabled>Gửi</button>
       </div>
-    </div>
-  </div>
+    </article>
+  </main>
 
   <script src="/js/auth.js"></script>
   <script src="/js/chat.js"></script>

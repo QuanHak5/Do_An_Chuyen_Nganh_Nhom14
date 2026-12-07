@@ -53,12 +53,15 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .formLogin(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable)
+            .exceptionHandling(errors -> errors
+                .authenticationEntryPoint((request, response, error) -> response.sendError(401))
+                .accessDeniedHandler((request, response, error) -> response.sendError(403)))
 
             .authorizeHttpRequests(auth -> auth
                 // 1. Mở các trang giao diện (Gộp cả /customer-orders vào đây)
                 .requestMatchers(HttpMethod.GET,
                     "/", "/login", "/register", "/dashboard", "/pos", "/menu", "/driver",
-                    "/admin/employees", "/chat", "/admin/orders", "/admin/products", 
+                    "/admin/employees", "/chat", "/admin/orders", "/admin/revenue", "/admin/products",
                     "/admin/categories", "/admin/tables", "/customer-orders"
                 ).permitAll()
 
@@ -75,9 +78,13 @@ public class SecurityConfig {
 
                 // 4. Các API không cần đăng nhập
                 .requestMatchers("/api/accounts/register", "/api/accounts/login", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
-                .requestMatchers("/api/payment/vnpay_return").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/payment/vnpay_return", "/api/payment/vnpay_ipn").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/images/upload").permitAll() // <--- ĐÃ MỞ KHOÁ API TẢI ẢNH CLOUDINARY Ở ĐÂY
+                .requestMatchers(HttpMethod.POST, "/api/images/upload").hasAuthority("ADMIN")
+                .requestMatchers("/api/admin/revenue", "/api/admin/revenue/**").hasAuthority("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/tables", "/api/tables/**").hasAnyAuthority("ADMIN", "STAFF")
+                .requestMatchers(HttpMethod.PUT, "/api/tables/**").hasAnyAuthority("ADMIN", "STAFF")
+                .requestMatchers("/api/tables", "/api/tables/**").hasAuthority("ADMIN")
 
                 // 5. Phân quyền API Accounts
                 .requestMatchers(HttpMethod.PUT, "/api/accounts/*/role").hasAuthority("ADMIN")

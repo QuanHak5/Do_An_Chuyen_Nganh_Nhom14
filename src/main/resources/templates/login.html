@@ -9,17 +9,16 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/bb-design.css" />
 </head>
-<body class="auth-page">
-  <div class="auth-wrapper">
+<body class="bb-page auth-page">
+  <main class="auth-wrapper">
+    <div class="bb-auth-photo">
+      <a class="bb-brand" href="/"><span class="bb-brand-mark" aria-hidden="true">&amp;</span>Bếp &amp; Bàn</a>
+    </div>
     <div class="auth-card">
-      <div class="auth-brand">
-        <span class="auth-brand-mark">Bếp &amp; Bàn</span>
-        <span class="auth-brand-sub">Hệ thống điều phối nhà hàng</span>
-      </div>
-
       <h1 class="auth-title">Đăng nhập</h1>
-      <p class="auth-subtitle">Nhập tài khoản nhân viên hoặc khách hàng của bạn</p>
+      <p class="auth-subtitle">Nhập tên đăng nhập và mật khẩu của bạn.</p>
 
       <div id="alertBox" class="alert d-none" role="alert"></div>
 
@@ -57,7 +56,7 @@
         Chưa có tài khoản? <a href="/register">Đăng ký ngay</a>
       </p>
     </div>
-  </div>
+  </main>
 
   <script src="/js/auth.js"></script>
   <script>
@@ -136,11 +135,7 @@
         goAfterLogin(user.role);
       } catch (err) {
         // Lỗi mạng / CORS / Backend chưa chạy
-        showAlert(
-          "Không thể kết nối tới máy chủ. Kiểm tra Backend đã chạy ở " +
-            CONFIG.API_BASE_URL +
-            " và cấu hình CORS chưa cho phép origin này."
-        );
+        showAlert("Không thể kết nối. Vui lòng thử lại.");
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "Đăng nhập";

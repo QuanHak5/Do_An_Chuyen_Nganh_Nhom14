@@ -37,6 +37,11 @@ public class ViewController {
         return "dashboard";
     }
 
+    @GetMapping("/admin/revenue")
+    public String revenue() {
+        return "admin-revenue";
+    }
+
     @GetMapping("/pos")
     public String pos() {
         return "pos";

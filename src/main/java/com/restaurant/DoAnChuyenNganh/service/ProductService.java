@@ -25,9 +25,10 @@ public class ProductService {
     }
 
     public Product createProduct(ProductRequest request) {
+        validate(request);
         // Rút danh mục thật từ Database
         Category category = categoryRepository.findById(request.getCategoryId())
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy Danh mục có ID: " + request.getCategoryId()));
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Danh mục có ID: " + request.getCategoryId()));
 
         // Nặn ra món ăn mới
         Product product = Product.builder()
@@ -42,13 +43,14 @@ public class ProductService {
     
     // 2. Hàm cập nhật sản phẩm đã có (Dùng cho PUT)
     public Product updateProduct(Integer id, ProductRequest request) {
+        validate(request);
         // Tìm món ăn cũ trong Database
         Product existingProduct = productRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy Sản phẩm có ID: " + id));
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Sản phẩm có ID: " + id));
 
         // Rút danh mục thật từ Database
         Category category = categoryRepository.findById(request.getCategoryId())
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy Danh mục có ID: " + request.getCategoryId()));
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy Danh mục có ID: " + request.getCategoryId()));
 
         // Cập nhật thông tin mới
         existingProduct.setName(request.getName());
@@ -67,5 +69,16 @@ public class ProductService {
     
     public void deleteProduct(Integer id) {
         productRepository.deleteById(id);
+    }
+
+    private void validate(ProductRequest request) {
+        if (request.getName() == null || request.getName().isBlank() || request.getName().length() > 255
+                || request.getCategoryId() == null || request.getStatus() == null
+                || request.getPrice() == null || request.getPrice().signum() <= 0
+                || request.getPrice().compareTo(new java.math.BigDecimal("99999999.99")) > 0 || request.getPrice().scale() > 2)
+            throw new IllegalArgumentException("Tên món, danh mục, trạng thái và giá dương (tối đa 2 chữ số thập phân) là bắt buộc.");
+        if (request.getImageUrl() != null && !request.getImageUrl().isBlank()
+                && (request.getImageUrl().length() > 255 || !request.getImageUrl().startsWith("https://")))
+            throw new IllegalArgumentException("Ảnh phải có URL HTTPS hợp lệ, tối đa 255 ký tự.");
     }
 }

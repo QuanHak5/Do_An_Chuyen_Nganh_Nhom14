@@ -110,7 +110,7 @@ function requireAuth(allowedRoles = []) {
 async function apiFetch(path, options = {}) {
   const token = getToken();
   const headers = {
-    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
     ...(options.headers || {}),
   };
   if (token) {
@@ -122,7 +122,7 @@ async function apiFetch(path, options = {}) {
     headers,
   });
 
-  if (response.status === 401 || response.status === 403) {
+  if (response.status === 401) {
     clearToken();
     window.location.href = "/login";
     throw new Error("Phiên đăng nhập đã hết hạn hoặc bạn không có quyền truy cập.");
@@ -144,6 +144,74 @@ async function readBody(response) {
   } catch (err) {
     return raw;
   }
+}
+
+async function readList(response) {
+  const body = await readBody(response);
+  if (!response.ok || !Array.isArray(body)) {
+    throw new Error(`Không tải được danh sách (HTTP ${response.status}).`);
+  }
+  return body;
+}
+
+const RESTAURANT_TIME_ZONE = "Asia/Ho_Chi_Minh";
+
+function parseRestaurantTime(value) {
+  // API LocalDateTime values represent modern Vietnam time (UTC+07).
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  return new Date(hasOffset ? value : `${value}+07:00`);
+}
+
+function toDatetimeLocalValue(date) {
+  const parts = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: RESTAURANT_TIME_ZONE, hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
+function connectRealtime(onConnect, onDisconnect = () => {}) {
+  if (typeof SockJS === "undefined" || typeof Stomp === "undefined") {
+    onDisconnect();
+    return;
+  }
+  let retry;
+  let socket;
+  let paused = false;
+  let delay = 1000;
+
+  function connect() {
+    const token = getToken();
+    if (paused || !token || isTokenExpired()) return;
+    socket = new SockJS("/ws");
+    const client = Stomp.over(socket);
+    client.debug = null;
+    const currentSocket = socket;
+    client.connect({ Authorization: `Bearer ${token}` }, () => {
+      if (paused || socket !== currentSocket) return;
+      delay = 1000;
+      onConnect(client);
+    }, () => {
+      if (paused || socket !== currentSocket) return;
+      onDisconnect();
+      clearTimeout(retry);
+      retry = setTimeout(connect, delay);
+      delay = Math.min(delay * 2, 30000);
+    });
+  }
+
+  window.addEventListener("pagehide", () => {
+    paused = true;
+    clearTimeout(retry);
+    socket?.close();
+  });
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted || !paused) return;
+    paused = false;
+    connect();
+  });
+  connect();
 }
 
 async function payWithVNPay(orderId) {

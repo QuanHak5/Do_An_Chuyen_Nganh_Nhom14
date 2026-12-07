@@ -9,30 +9,38 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/bb-design.css" />
 </head>
-<body class="customer-page">
-  <nav class="navbar navbar-dark app-navbar">
-    <div class="container">
-      <span class="navbar-brand mb-0">Bếp &amp; Bàn</span>
-      <div class="d-flex align-items-center" id="authArea"></div>
+<body class="bb-page customer-page">
+  <nav class="bb-navbar" aria-label="Điều hướng chính">
+    <div class="bb-wrap bb-navbar-inner">
+      <a class="bb-brand" href="/" aria-current="page"><span class="bb-brand-mark" aria-hidden="true">&amp;</span>Bếp &amp; Bàn</a>
+      <div class="bb-navbar-actions" id="authArea"></div>
     </div>
   </nav>
 
-  <div id="paymentResultBanner" class="container mt-3"></div>
+  <div id="paymentResultBanner" class="bb-wrap mt-3" aria-live="polite"></div>
 
-  <header class="customer-hero">
-    <div class="container">
-      <h1>Đặt món, giao tận nơi</h1>
-      <p>Chọn món yêu thích, chúng tôi giao đến tận cửa nhà bạn.</p>
-      <button type="button" class="btn btn-warning btn-lg fw-bold mt-3" id="openReservationBtn">
-        📅 Đặt bàn online
-      </button>
+  <header class="bb-wrap customer-hero">
+    <div class="bb-hero-copy">
+      <h1>Bữa ngon, <span>chọn theo ý bạn.</span></h1>
+      <p>Gọi món giao tận nơi hoặc đặt bàn trước cho bữa ăn tại nhà hàng.</p>
+      <div class="bb-hero-actions">
+        <a class="btn btn-primary btn-lg" href="#thuc-don">Xem thực đơn <span aria-hidden="true">↓</span></a>
+        <button type="button" class="btn btn-outline-primary btn-lg" id="openReservationBtn">Đặt bàn online</button>
+      </div>
+    </div>
+    <div class="bb-hero-image">
+      <img src="/images/bep-ban-hero.jpg" width="1200" height="800" alt="Bún thịt nướng, rau thơm và nem trên bàn ăn" fetchpriority="high" />
     </div>
   </header>
 
-  <main class="container py-4">
-    <div id="categoryTabs" class="category-tabs mb-3"></div>
-    <div id="productGrid" class="menu-grid"></div>
+  <main class="bb-wrap bb-menu-section" id="thuc-don">
+    <h2 class="bb-section-heading">Thực đơn</h2>
+    <div id="categoryTabs" class="category-tabs" role="group" aria-label="Danh mục món ăn"></div>
+    <div id="productGrid" class="menu-grid" aria-live="polite">
+      <div class="bb-loading" role="status"><span class="spinner-border" aria-hidden="true"></span>Đang tải thực đơn…</div>
+    </div>
   </main>
 
   <!-- NÚT GIỎ HÀNG NỔI -->
@@ -43,14 +51,14 @@
     data-bs-target="#cartDrawer"
   >
     <span>Giỏ hàng (<span id="cartCount">0</span>)</span>
-    <span id="cartTotalLabel">0 đ</span>
+    <span class="bb-cart-total" id="cartTotalLabel">0 đ</span>
   </button>
 
   <!-- OFFCANVAS: GIỎ HÀNG + FORM GIAO HÀNG -->
-  <div class="offcanvas offcanvas-end" tabindex="-1" id="cartDrawer">
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="cartDrawer" aria-labelledby="cartDrawerTitle">
     <div class="offcanvas-header">
-      <h2 class="offcanvas-title h5">Giỏ hàng của bạn</h2>
-      <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+      <h2 class="offcanvas-title h5" id="cartDrawerTitle">Giỏ hàng của bạn</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng giỏ hàng"></button>
     </div>
     <div class="offcanvas-body d-flex flex-column">
       <div id="cartDrawerList" class="mb-3"></div>
@@ -94,12 +102,12 @@
   </div>
 
   <!-- MODAL ĐẶT BÀN ONLINE -->
-  <div class="modal fade" id="reservationModal" tabindex="-1" aria-hidden="true">
+  <div class="modal fade" id="reservationModal" tabindex="-1" aria-hidden="true" aria-labelledby="reservationTitle">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
       <div class="modal-content border-0 shadow-lg">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold">📅 Đặt bàn online</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <h2 class="modal-title h5" id="reservationTitle">Đặt bàn online</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
         </div>
   
         <div class="modal-body p-4">
@@ -113,7 +121,7 @@
               <input type="tel" class="form-control" id="resPhone" maxlength="15" />
             </div>
             <div class="col-md-6">
-              <label for="resTime" class="form-label small fw-semibold">Giờ đến <span class="text-danger">*</span></label>
+              <label for="resTime" class="form-label small fw-semibold">Giờ đến (giờ Việt Nam) <span class="text-danger">*</span></label>
               <input type="datetime-local" class="form-control" id="resTime" />
             </div>
             <div class="col-md-6">
@@ -125,15 +133,15 @@
           <h6 class="fw-bold border-bottom pb-2 mb-3">Chọn món đặt trước (không bắt buộc)</h6>
           <div class="row g-2 mb-2">
             <div class="col-sm-5">
-              <select class="form-select form-select-sm" id="resCategoryFilter"></select>
+              <select class="form-select form-select-sm" id="resCategoryFilter" aria-label="Danh mục món đặt trước"></select>
             </div>
             <div class="col-sm-7">
-              <input type="search" class="form-control form-control-sm" id="resProductSearch" placeholder="Tìm món..." />
+              <input type="search" class="form-control form-control-sm" id="resProductSearch" aria-label="Tìm món đặt trước" placeholder="Tìm món..." />
             </div>
           </div>
-          <div id="resProductList" class="border rounded mb-3" style="max-height:240px; overflow-y:auto;"></div>
+          <div id="resProductList" class="bb-res-items mb-3"></div>
   
-          <div class="bg-light border rounded p-3">
+          <div class="bb-res-cart">
             <div class="small fw-semibold text-muted mb-2">Món đã chọn</div>
             <div id="resCartList"></div>
             <div class="d-flex justify-content-between fw-bold pt-2 mt-2 border-top">
@@ -158,6 +166,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/js/auth.js"></script>
+  <div class="bb-notice" id="bbNotice" role="status" hidden></div>
+  <script src="/js/bb-ui.js"></script>
   <script src="/js/customer.js"></script>
 </body>
 </html>

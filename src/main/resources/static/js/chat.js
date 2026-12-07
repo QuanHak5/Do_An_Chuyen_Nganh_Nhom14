@@ -1,8 +1,8 @@
 const urlParams = new URLSearchParams(window.location.search);
 const CHAT_ORDER_ID = urlParams.get("orderId");
-const ORDER_STATUS = urlParams.get("status"); // Lấy thêm trạng thái đơn
 
 let stompClient = null;
+const displayedMessages = new Set();
 
 function escapeHtml(str) {
   if (str == null) return "";
@@ -32,6 +32,8 @@ function setStatus(text, badgeClass) {
 
 // Render tin nhắn
 function appendMessage(chatMessage) {
+  if (displayedMessages.has(chatMessage.id)) return;
+  displayedMessages.add(chatMessage.id);
   const container = document.getElementById("chatMessages");
   const myUsername = getCurrentUser()?.username; 
   const isMine = chatMessage.senderUsername === myUsername;
@@ -65,28 +67,46 @@ async function loadChatHistory() {
 
 // Kết nối WebSocket (Real-time)
 function connectChat() {
-  const token = getToken(); 
-  const socket = new SockJS("/ws"); 
-  stompClient = Stomp.over(socket);
-  stompClient.debug = null; 
-
-  const connectHeaders = { Authorization: "Bearer " + token };
-  
-  stompClient.connect(connectHeaders, () => {
+  connectRealtime(client => {
+    stompClient = client;
     setStatus("Đã kết nối", "text-bg-success");
-    stompClient.subscribe("/topic/order." + CHAT_ORDER_ID, (message) => {
-      appendMessage(JSON.parse(message.body));
+    client.subscribe("/topic/order." + CHAT_ORDER_ID, message => {
+      try { appendMessage(JSON.parse(message.body)); }
+      catch (error) { console.error("Không đọc được tin nhắn:", error.message); }
     });
-  }, (error) => {
-    setStatus("Mất kết nối", "text-bg-danger");
-    console.error("STOMP connect error:", error);
+    client.subscribe("/topic/orders", message => {
+      if (message.body === "REFRESH") refreshChatContext();
+    });
+    loadChatHistory();
+    refreshChatContext();
+  }, () => {
+    stompClient = null;
+    setStatus("Gián đoạn kết nối", "text-bg-danger");
   });
+}
+
+async function refreshChatContext() {
+  const input = document.getElementById("chatInput");
+  const button = document.getElementById("chatSendBtn");
+  try {
+    const response = await apiFetch(`/chat/context?orderId=${CHAT_ORDER_ID}`);
+    if (!response.ok) throw new Error("Bạn không có quyền truy cập cuộc trò chuyện này.");
+    const context = await readBody(response);
+    if (typeof context?.writable !== "boolean") throw new Error("Không đọc được trạng thái cuộc trò chuyện.");
+    input.disabled = button.disabled = !context.writable;
+    input.placeholder = context.writable ? "Nhập tin nhắn…" : "Đơn đã kết thúc. Bạn có thể xem lịch sử trò chuyện.";
+    return true;
+  } catch (error) {
+    input.disabled = button.disabled = true;
+    setStatus("Không thể tải trạng thái", "text-bg-danger");
+    return false;
+  }
 }
 
 function sendMessage() {
   const input = document.getElementById("chatInput");
   const content = input.value.trim();
-  if (!content) return;
+  if (input.disabled || !content) return;
 
   if (!stompClient || !stompClient.connected) {
     alert("Chưa kết nối được tới máy chủ chat, vui lòng tải lại trang.");
@@ -97,13 +117,25 @@ function sendMessage() {
   input.value = "";
 }
 
+function setChatBackLink(role) {
+  const link = document.getElementById("chatBackLink");
+  if (role === "CUSTOMER") {
+    link.href = "/customer-orders";
+    link.textContent = "← Đơn của tôi";
+  } else if (role === "DRIVER") {
+    link.href = "/driver";
+    link.textContent = "← Đơn giao hàng";
+  }
+}
+
 (async function init() {
   const currentUser = requireAuth([]); 
   if (!currentUser) return;
 
+  setChatBackLink(currentUser.role);
   document.getElementById("logoutBtn").addEventListener("click", logout);
 
-  if (!CHAT_ORDER_ID) {
+  if (!CHAT_ORDER_ID || !/^[1-9][0-9]{0,8}$/.test(CHAT_ORDER_ID)) {
     document.getElementById("chatMessages").innerHTML = '<p class="text-danger p-2">Thiếu mã đơn hàng.</p>';
     setStatus("Không có đơn hàng", "text-bg-secondary");
     return;
@@ -114,22 +146,9 @@ function sendMessage() {
   const chatInput = document.getElementById("chatInput");
   const chatSendBtn = document.getElementById("chatSendBtn");
 
-  // KHÓA CHAT NẾU ĐƠN HÀNG ĐÃ KẾT THÚC
-  if (ORDER_STATUS === 'DELIVERED' || ORDER_STATUS === 'CANCELLED') {
-    if (chatInput) {
-      chatInput.disabled = true;
-      chatInput.placeholder = "Đơn hàng đã hoàn thành. Khung chat đã được khóa.";
-    }
-    if (chatSendBtn) chatSendBtn.disabled = true;
-  } else {
-    // Chỉ gán sự kiện gửi tin nhắn khi chưa bị khóa
-    if (chatSendBtn) chatSendBtn.addEventListener("click", sendMessage);
-    if (chatInput) {
-      chatInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") sendMessage();
-      });
-    }
-  }
+  if (!await refreshChatContext()) return;
+  chatSendBtn.addEventListener("click", sendMessage);
+  chatInput.addEventListener("keydown", event => { if (event.key === "Enter") sendMessage(); });
 
   // Tải lịch sử tin nhắn cũ trước rồi mới bắt đầu kết nối Real-time
   await loadChatHistory();

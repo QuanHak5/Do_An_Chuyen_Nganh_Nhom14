@@ -9,31 +9,32 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/bb-design.css" />
 </head>
-<body class="driver-page">
-  <nav class="navbar navbar-dark app-navbar driver-navbar">
-    <div class="container-fluid">
-      <div>
-        <span class="navbar-brand mb-0 d-block">Bếp &amp; Bàn</span>
-        <span class="text-light small" id="driverNameLabel"></span>
-      </div>
-      <div class="d-flex align-items-center gap-2">
-        <button class="btn btn-outline-light btn-sm" id="refreshBtn" title="Tải lại">⟳</button>
-        <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
+<body class="bb-page driver-page">
+  <nav class="bb-navbar" aria-label="Điều hướng tài xế">
+    <div class="bb-wrap bb-navbar-inner">
+      <span class="bb-brand"><span class="bb-brand-mark" aria-hidden="true">&amp;</span>Bếp &amp; Bàn</span>
+      <div class="bb-navbar-actions">
+        <span class="bb-user-label" id="driverNameLabel"></span>
+        <button type="button" class="btn btn-outline-primary btn-sm" id="refreshBtn">Làm mới</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="logoutBtn">Đăng xuất</button>
       </div>
     </div>
   </nav>
 
-  <div class="driver-tabs">
-    <button type="button" class="tab-btn tab-btn--active" id="tabDelivering">
-      Đang giao <span class="tab-badge" id="deliveringBadge">0</span>
-    </button>
-    <button type="button" class="tab-btn" id="tabDelivered">
-      Đã hoàn thành
-    </button>
-  </div>
-
-  <main id="orderList" class="driver-list"></main>
+  <main class="bb-driver-main">
+    <h1 class="bb-section-heading">Đơn giao hàng</h1>
+    <div class="driver-tabs" role="group" aria-label="Trạng thái đơn giao hàng">
+      <button type="button" class="tab-btn tab-btn--active" id="tabDelivering" aria-pressed="true">
+        Đang giao <span class="tab-badge" id="deliveringBadge">0</span>
+      </button>
+      <button type="button" class="tab-btn" id="tabDelivered" aria-pressed="false">Đã hoàn thành</button>
+    </div>
+    <div id="orderList" class="driver-list">
+      <div class="bb-loading" role="status"><span class="spinner-border" aria-hidden="true"></span>Đang tải đơn giao hàng…</div>
+    </div>
+  </main>
 
   <script src="/js/auth.js"></script>
   <script src="/js/driver.js"></script>

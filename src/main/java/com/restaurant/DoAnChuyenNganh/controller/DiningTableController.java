@@ -21,6 +21,7 @@ public class DiningTableController {
 
     @PostMapping
     public DiningTable createTable(@RequestBody DiningTable table) {
+        table.setId(null);
         return diningTableService.saveTable(table);
     }
 

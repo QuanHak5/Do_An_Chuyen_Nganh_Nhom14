@@ -4,11 +4,12 @@ package com.restaurant.DoAnChuyenNganh.entity;
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatus;
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderType;
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
-@Table(name = "orders")
+@Table(name = "orders", indexes = @Index(name = "idx_orders_table_status", columnList = "table_id,status"))
 public class Order {
 
     @Id
@@ -16,7 +17,7 @@ public class Order {
     private Integer id;
 
     @Column(name = "order_time")
-    private LocalDateTime orderTime = LocalDateTime.now();
+    private LocalDateTime orderTime = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -66,8 +67,11 @@ public class Order {
     // trong OrderService) VÀ "totalPrice" (được set khi tạo đơn) -> 2 field trùng
     // ý nghĩa, "totalAmount" luôn = 0 trong DB gây nhầm lẫn khi đọc dữ liệu.
     // Giờ chỉ giữ lại 1 field duy nhất: totalPrice.
-    @Column(name = "total_price")
-    private Double totalPrice = 0.0;
+    @Column(name = "total_price", precision = 15, scale = 2)
+    private BigDecimal totalPrice = BigDecimal.ZERO;
+
+    @Column(name = "payment_completed")
+    private Boolean paymentCompleted = false;
 
     // --- GETTER & SETTER ---
     public Integer getId() { return id; }
@@ -77,7 +81,12 @@ public class Order {
     public void setOrderTime(LocalDateTime orderTime) { this.orderTime = orderTime; }
 
     public OrderStatus getStatus() { return status; }
-    public void setStatus(OrderStatus status) { this.status = status; }
+    public void setStatus(OrderStatus status) {
+        if (this.status == OrderStatus.PAID || status == OrderStatus.PAID) paymentCompleted = true;
+        this.status = status;
+    }
+    public boolean isPaid() { return Boolean.TRUE.equals(paymentCompleted) || status == OrderStatus.PAID; }
+    public void markPaid() { paymentCompleted = true; }
 
     public OrderType getOrderType() { return orderType; }
     public void setOrderType(OrderType orderType) { this.orderType = orderType; }
@@ -106,8 +115,8 @@ public class Order {
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }
 
-    public Double getTotalPrice() { return totalPrice; }
-    public void setTotalPrice(Double totalPrice) { this.totalPrice = totalPrice; }
+    public BigDecimal getTotalPrice() { return totalPrice; }
+    public void setTotalPrice(BigDecimal totalPrice) { this.totalPrice = totalPrice; }
 
     public LocalDateTime getReservationTime() { return reservationTime; }
     public void setReservationTime(LocalDateTime reservationTime) { this.reservationTime = reservationTime; }

@@ -8,348 +8,249 @@ import com.restaurant.DoAnChuyenNganh.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class OrderService {
+    private static final java.time.ZoneId ZONE = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+    public static final List<OrderStatus> ACTIVE_STATUSES = List.of(OrderStatus.PENDING, OrderStatus.COOKING, OrderStatus.SERVED);
+    @Autowired private OrderRepository orderRepository;
+    @Autowired private ProductRepository productRepository;
+    @Autowired private AccountRepository accountRepository;
+    @Autowired private DiningTableRepository diningTableRepository;
+    @Autowired private PaymentTransactionRepository payments;
+    @Autowired private OrderAccessService access;
+    @Autowired private SimpMessagingTemplate messagingTemplate;
 
-    @Autowired
-    private OrderRepository orderRepository;
-    @Autowired
-    private ProductRepository productRepository;
-    @Autowired
-    private AccountRepository accountRepository; 
-    @Autowired
-    private DiningTableRepository diningTableRepository; 
+    private Account currentAccount() { return access.requireAccount(SecurityUtils.getCurrentUsername()); }
+    private void requireOperator() {
+        Role role = currentAccount().getRole();
+        if (role != Role.ADMIN && role != Role.STAFF) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ nhân viên được thao tác.");
+    }
+    private IllegalArgumentException invalid(String message) { return new IllegalArgumentException(message); }
 
-    // Tiêm công cụ gửi tin nhắn WebSocket
-    @Autowired
-    private SimpMessagingTemplate messagingTemplate;
+    public void notifyFrontend() {
+        Runnable send = () -> messagingTemplate.convertAndSend("/topic/orders", "REFRESH");
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { send.run(); }
+            });
+        } else send.run();
+    }
 
-    // Hàm phát sóng tín hiệu cập nhật giao diện
-    private void notifyFrontend() {
-        messagingTemplate.convertAndSend("/topic/orders", "REFRESH");
+    // All mutations acquire table then order, so adding dishes and settling cannot race.
+    @Transactional
+    public Order lockForUpdate(Integer id) {
+        orderRepository.findTableIdById(id).ifPresent(this::lockTable);
+        return orderRepository.findLockedById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng."));
+    }
+    private DiningTable lockTable(Integer id) {
+        return diningTableRepository.findLockedById(id)
+                .orElseThrow(() -> invalid("Không tìm thấy bàn."));
     }
 
     public List<Order> getAllOrders() {
-        String currentUsername = SecurityUtils.getCurrentUsername();
-        Account currentUser = accountRepository.findByUsername(currentUsername);
-
-        if (currentUser != null && currentUser.getRole() == Role.DRIVER) {
-            return orderRepository.findByDriverUsername(currentUsername);
-        }
+        Account user = currentAccount();
+        if (user.getRole() == Role.DRIVER) return orderRepository.findByDriverUsername(user.getUsername());
+        requireOperator();
         return orderRepository.findAll();
     }
+    public Page<Order> getAllOrdersForAdmin(Pageable pageable) { requireOperator(); return orderRepository.findAll(pageable); }
+    public List<Order> getCustomerOrders() { return orderRepository.findByCustomerUsername(currentAccount().getUsername()); }
 
     @Transactional
     public Order createOrder(OrderRequest request) {
-        OrderType type = request.getOrderType() != null ? request.getOrderType() : OrderType.DINE_IN;
-        List<OrderStatus> activeStatuses = Arrays.asList(OrderStatus.PENDING, OrderStatus.COOKING, OrderStatus.SERVED);
-
-        // Kiểm tra dữ liệu riêng cho đơn đặt bàn (tên, SĐT, giờ hẹn, bàn có đặt được không)
-        if (type == OrderType.RESERVATION) {
-            validateReservationRequest(request, activeStatuses);
+        Account user = currentAccount();
+        OrderType type = request.getOrderType() == null ? OrderType.DINE_IN : request.getOrderType();
+        if (user.getRole() == Role.CUSTOMER) {
+            if (type == OrderType.DINE_IN || request.getTableId() != null)
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Khách chỉ được đặt giao hàng hoặc đặt bàn online.");
+        } else requireOperator();
+        if (type != OrderType.RESERVATION && (request.getItems() == null || request.getItems().isEmpty()))
+            throw invalid("Vui lòng chọn ít nhất một món.");
+        if (request.getNote() != null && request.getNote().length() > 500) throw invalid("Ghi chú tối đa 500 ký tự.");
+        if (type == OrderType.DELIVERY || type == OrderType.RESERVATION) {
+            requireText(request.getCustomerName(), "Tên khách hàng", 100);
+            requireText(request.getCustomerPhone(), "Số điện thoại", 20);
+            if (!request.getCustomerPhone().matches("[+0-9 ()-]{8,20}")) throw invalid("Số điện thoại không hợp lệ.");
         }
+        if (type == OrderType.DELIVERY) {
+            requireText(request.getDeliveryAddress(), "Địa chỉ giao hàng", 255);
+            if (request.getTableId() != null) throw invalid("Đơn giao hàng không có bàn.");
+        }
+        if (type == OrderType.DINE_IN && request.getTableId() == null) throw invalid("Vui lòng chọn bàn.");
+        if (type == OrderType.RESERVATION && (request.getReservationTime() == null
+                || !request.getReservationTime().isAfter(LocalDateTime.now(ZONE)))) throw invalid("Giờ hẹn phải ở trong tương lai.");
 
+        DiningTable table = request.getTableId() == null ? null : lockTable(request.getTableId());
         Order order = null;
-
-        if (type == OrderType.DINE_IN && request.getTableId() != null) {
-            Optional<Order> existingOrder =
-                    orderRepository.findFirstByDiningTableIdAndStatusIn(request.getTableId(), activeStatuses);
-            if (existingOrder.isPresent()) {
-                order = existingOrder.get();
+        if (table != null) {
+            if (type == OrderType.RESERVATION) ensureBookable(table);
+            else {
+                order = orderRepository.findFirstByDiningTableIdAndStatusIn(table.getId(), ACTIVE_STATUSES).orElse(null);
+                if (order != null && order.getOrderType() == OrderType.RESERVATION) throw invalid("Hãy check-in đặt bàn trước khi thêm món.");
+                if (order == null && table.getStatus() != TableStatus.AVAILABLE) throw invalid("Bàn chưa sẵn sàng phục vụ.");
             }
         }
-
         if (order == null) {
-            order = new Order();
-            order.setOrderType(type);
-            order.setNote(request.getNote());
-            order.setCustomerName(request.getCustomerName());
-            order.setCustomerPhone(request.getCustomerPhone());
-            order.setDeliveryAddress(request.getDeliveryAddress());
-            order.setTotalPrice(0.0);
-            order.setOrderDetails(new ArrayList<>());
-
-            String currentUsername = SecurityUtils.getCurrentUsername();
-            Account currentAccount = accountRepository.findByUsername(currentUsername);
-            // Nhân viên đặt hộ khách qua điện thoại -> KHÔNG gán đơn cho tài khoản nhân viên.
-            if (type != OrderType.RESERVATION
-                    || (currentAccount != null && currentAccount.getRole() == Role.CUSTOMER)) {
-                order.setCustomer(currentAccount);
-            }
-
-            // Lưu giờ hẹn NGAY CẢ KHI chưa có bàn (khách đặt online)
-            if (type == OrderType.RESERVATION) {
-                order.setReservationTime(request.getReservationTime());
-            }
-
-            if (request.getTableId() != null) {
-                DiningTable table = diningTableRepository.findById(request.getTableId())
-                        .orElseThrow(() -> new RuntimeException("Không tìm thấy bàn ID: " + request.getTableId()));
-                order.setDiningTable(table);
-
-                if (type == OrderType.DINE_IN) {
-                    table.setStatus(TableStatus.OCCUPIED);
-                    diningTableRepository.save(table);
-                } else if (type == OrderType.RESERVATION) {
-                    table.setStatus(TableStatus.RESERVED);
-                    diningTableRepository.save(table);
-                }
-            }
+            order = new Order(); order.setOrderType(type); order.setNote(request.getNote());
+            order.setCustomerName(request.getCustomerName()); order.setCustomerPhone(request.getCustomerPhone());
+            order.setDeliveryAddress(request.getDeliveryAddress()); order.setOrderDetails(new ArrayList<>());
+            if (user.getRole() == Role.CUSTOMER) order.setCustomer(user);
+            if (type == OrderType.RESERVATION) order.setReservationTime(request.getReservationTime());
+            order.setDiningTable(table);
+            if (table != null) { table.setStatus(type == OrderType.RESERVATION ? TableStatus.RESERVED : TableStatus.OCCUPIED); diningTableRepository.save(table); }
+        } else {
+            if (order.isPaid()) throw invalid("Đơn đã thanh toán, không thể thêm món.");
+            ensureNoPendingPayment(order);
         }
-
         if (request.getItems() != null) {
+            if (request.getItems().size() > 200) throw invalid("Quá nhiều món trong một yêu cầu.");
             for (OrderRequest.ItemRequest item : request.getItems()) {
-                if (item.getQuantity() == null || item.getQuantity() <= 0) {
-                    throw new RuntimeException("Số lượng món ăn phải lớn hơn 0");
-                }
-                Product product = productRepository.findById(item.getProductId())
-                        .orElseThrow(() -> new RuntimeException("Không tìm thấy sản phẩm ID: " + item.getProductId()));
-
-                OrderDetail detail = new OrderDetail();
-                detail.setOrder(order);
-                detail.setProduct(product);
-                detail.setQuantity(item.getQuantity());
-                detail.setPrice(product.getPrice().doubleValue());
-
+                if (item == null || item.getProductId() == null || item.getQuantity() == null || item.getQuantity() < 1 || item.getQuantity() > 999)
+                    throw invalid("Số lượng mỗi món phải từ 1 đến 999.");
+                Product product = productRepository.findById(item.getProductId()).orElseThrow(() -> invalid("Không tìm thấy món ăn."));
+                if (product.getStatus() != ProductStatus.AVAILABLE || product.getPrice() == null || product.getPrice().signum() <= 0)
+                    throw invalid("Món ăn đã hết hoặc chưa có giá hợp lệ: " + product.getName());
+                OrderDetail detail = new OrderDetail(); detail.setOrder(order); detail.setProduct(product);
+                detail.setQuantity(item.getQuantity()); detail.setPrice(product.getPrice());
                 order.getOrderDetails().add(detail);
-                order.setTotalPrice(order.getTotalPrice() + (product.getPrice().doubleValue() * item.getQuantity()));
+                order.setTotalPrice(order.getTotalPrice().add(product.getPrice().multiply(BigDecimal.valueOf(item.getQuantity()))));
             }
         }
-
-        Order savedOrder = orderRepository.save(order);
-        notifyFrontend();
-        return savedOrder;
+        return save(order);
     }
 
-    private void validateReservationRequest(OrderRequest request, List<OrderStatus> activeStatuses) {
-        if (request.getCustomerName() == null || request.getCustomerName().isBlank()) {
-            throw new RuntimeException("Vui lòng nhập tên khách đặt bàn.");
-        }
-        if (request.getCustomerPhone() == null || request.getCustomerPhone().isBlank()) {
-            throw new RuntimeException("Vui lòng nhập số điện thoại khách đặt bàn.");
-        }
-        if (request.getReservationTime() == null) {
-            throw new RuntimeException("Vui lòng chọn giờ hẹn.");
-        }
-        if (request.getReservationTime().isBefore(LocalDateTime.now().minusMinutes(5))) {
-            throw new RuntimeException("Giờ hẹn phải ở trong tương lai.");
-        }
-        if (request.getTableId() != null) {
-            ensureTableIsBookable(request.getTableId(), activeStatuses);
+    private void requireText(String value, String label, int max) {
+        if (value == null || value.isBlank() || value.length() > max) throw invalid(label + " là bắt buộc, tối đa " + max + " ký tự.");
+    }
+    private void ensureBookable(DiningTable table) {
+        if (table.getStatus() != TableStatus.AVAILABLE
+                || orderRepository.findFirstByDiningTableIdAndStatusIn(table.getId(), ACTIVE_STATUSES).isPresent())
+            throw invalid("Bàn đang có khách hoặc đã được đặt trước.");
+    }
+    public void ensureNoPendingPayment(Order order) {
+        if (payments.findFirstByOrderIdAndStatusAndExpiresAtAfterOrderByCreatedAtDesc(order.getId(), PaymentTransaction.Status.PENDING,
+                LocalDateTime.now(ZONE)).isPresent())
+            throw invalid("Đơn đang chờ VNPay xử lý. Vui lòng hoàn tất hoặc đợi link thanh toán hết hạn.");
+    }
+    private Order save(Order order) { Order saved = orderRepository.save(order); notifyFrontend(); return saved; }
+    private void releaseTable(Order order) {
+        if (order.getDiningTable() != null && orderRepository.findFirstByDiningTableIdAndStatusIn(
+                order.getDiningTable().getId(), ACTIVE_STATUSES).isEmpty()) {
+            order.getDiningTable().setStatus(TableStatus.AVAILABLE);
+            diningTableRepository.save(order.getDiningTable());
         }
     }
-
-    // Bàn chỉ đặt được khi không có đơn đang xử lý và chưa bị đặt trước
-    private void ensureTableIsBookable(Integer tableId, List<OrderStatus> activeStatuses) {
-        DiningTable table = diningTableRepository.findById(tableId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy bàn ID: " + tableId));
-        boolean hasActiveOrder =
-                orderRepository.findFirstByDiningTableIdAndStatusIn(tableId, activeStatuses).isPresent();
-        if (hasActiveOrder || table.getStatus() == TableStatus.RESERVED) {
-            throw new RuntimeException("\"" + table.getName() + "\" đang có khách hoặc đã được đặt trước.");
-        }
-    }
-
-    public List<Order> getMyOrders() {
-        String currentUsername = SecurityUtils.getCurrentUsername();
-        return orderRepository.findByCustomerUsername(currentUsername);
-    }
-
-    public Page<Order> getAllOrdersForAdmin(Pageable pageable) {
-        return orderRepository.findAll(pageable);
-    }
-
-    public Order updateOrder(Order order) {
-        Order savedOrder = orderRepository.save(order);
-        notifyFrontend();
-        return savedOrder;
-    }
-
-    public void deleteOrder(Integer id) {
-        orderRepository.deleteById(id);
-        notifyFrontend();
-    }
-
-    // Cập nhật trạng thái đơn; HỦY đơn sẽ giải phóng bàn về AVAILABLE
-    @Transactional
-    public Order updateOrderStatus(Integer orderId, OrderStatus newStatus) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
-
-        if (order.getStatus() == OrderStatus.PAID && newStatus == OrderStatus.CANCELLED) {
-            throw new RuntimeException("Đơn #" + orderId + " đã thanh toán, không thể hủy.");
-        }
-
-        order.setStatus(newStatus);
-
-        // HỦY ĐƠN -> trả bàn về AVAILABLE (đơn giao hàng không có bàn nên bỏ qua)
-        if (newStatus == OrderStatus.CANCELLED && order.getDiningTable() != null) {
-            DiningTable table = order.getDiningTable();
-            table.setStatus(TableStatus.AVAILABLE);
-            diningTableRepository.save(table);
-        }
-
-        Order savedOrder = orderRepository.save(order);
-        notifyFrontend();
-        return savedOrder;
-    }
-
-    public Order assignDriverToOrder(Integer orderId, Integer driverId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
-        Account driver = accountRepository.findById(driverId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy tài xế mã: " + driverId));
-
-        if (driver.getRole() != Role.DRIVER) {
-            throw new RuntimeException("Tài khoản này không phải là Tài xế!");
-        }
-        order.setDriver(driver);
-        order.setStatus(OrderStatus.DELIVERING);
-        Order savedOrder = orderRepository.save(order);
-        notifyFrontend();
-        return savedOrder;
-    }
-
-    public Order confirmDelivery(Integer orderId, Integer driverId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
-
-        if (order.getDriver() == null) {
-            throw new RuntimeException("Đơn hàng này chưa được phân công!");
-        }
-        if (!order.getDriver().getId().equals(driverId)) {
-            throw new RuntimeException("Bạn không có quyền xác nhận đơn hàng của người khác!");
-        }
-        order.setStatus(OrderStatus.DELIVERED);
-        Order savedOrder = orderRepository.save(order);
-        notifyFrontend();
-        return savedOrder;
-    }
-
-    public List<Order> getCustomerOrders() {
-        String currentUsername = SecurityUtils.getCurrentUsername();
-        return orderRepository.findByCustomerUsername(currentUsername);
-    }
-
-    public Order payOrderWithCash(Integer orderId) {
-        // 1. Tìm đơn hàng
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã #" + orderId));
-
-        // 2. Cập nhật trạng thái thành Đã thanh toán bằng chuẩn Enum
-        order.setStatus(OrderStatus.PAID); 
-
-        // FIX BUG 1: Giải phóng bàn khi đã thanh toán xong
-        if (order.getDiningTable() != null) {
-            DiningTable table = order.getDiningTable();
-            table.setStatus(TableStatus.AVAILABLE);
-            diningTableRepository.save(table);
-        }
-
-        // 3. Lưu sự thay đổi xuống Database
-        return orderRepository.save(order);
-    }
-
-    // MỚI: xếp bàn cho đơn đặt bàn ONLINE (khách chưa chọn bàn)
-    @Transactional
-    public Order assignTableToReservation(Integer orderId, Integer tableId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
-
-        if (order.getOrderType() != OrderType.RESERVATION || order.getStatus() != OrderStatus.PENDING) {
-            throw new RuntimeException("Chỉ xếp bàn được cho đơn đặt bàn đang chờ.");
-        }
-        if (order.getDiningTable() != null) {
-            throw new RuntimeException("Đơn này đã được xếp bàn rồi.");
-        }
-
-        List<OrderStatus> activeStatuses = Arrays.asList(OrderStatus.PENDING, OrderStatus.COOKING, OrderStatus.SERVED);
-        ensureTableIsBookable(tableId, activeStatuses);
-
-        DiningTable table = diningTableRepository.findById(tableId).get();
-        table.setStatus(TableStatus.RESERVED);
-        diningTableRepository.save(table);
-
-        order.setDiningTable(table);
-        Order saved = orderRepository.save(order);
-        notifyFrontend();
-        return saved;
-    }
-
-    // MỚI: khách đã đến -> chuyển RESERVATION thành DINE_IN, bàn thành OCCUPIED
-    // (sau bước này đơn hoạt động như đơn tại bàn bình thường: thêm món, thanh toán...)
-    @Transactional
-    public Order checkInReservation(Integer orderId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
-
-        if (order.getOrderType() != OrderType.RESERVATION || order.getStatus() != OrderStatus.PENDING) {
-            throw new RuntimeException("Đơn này không phải đơn đặt bàn đang chờ.");
-        }
-        if (order.getDiningTable() == null) {
-            throw new RuntimeException("Đơn chưa được xếp bàn, hãy xếp bàn trước khi check-in.");
-        }
-
-        order.setOrderType(OrderType.DINE_IN);
-        DiningTable table = order.getDiningTable();
-        table.setStatus(TableStatus.OCCUPIED);
-        diningTableRepository.save(table);
-
-        Order saved = orderRepository.save(order);
-        notifyFrontend();
-        return saved;
-    }
-
-    // Hạn chót hủy: phải còn ít nhất bằng ngần này phút trước giờ hẹn
-    private static final long CUSTOMER_CANCEL_DEADLINE_MINUTES = 60;
 
     @Transactional
-    public Order cancelReservationByCustomer(Integer orderId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng mã: " + orderId));
-
-        // 1. Chỉ chủ đơn mới được hủy (không tin tham số từ client, lấy từ JWT)
-        String currentUsername = SecurityUtils.getCurrentUsername();
-        if (order.getCustomer() == null || !order.getCustomer().getUsername().equals(currentUsername)) {
-            throw new RuntimeException("Bạn không có quyền hủy đơn này.");
+    public Order updateOrderStatus(Integer id, OrderStatus next) {
+        requireOperator(); Order order = lockForUpdate(id); OrderStatus old = order.getStatus();
+        if (next == null) throw invalid("Thiếu trạng thái.");
+        if (old == next) return order; // Repeated cancellation must not touch today's table.
+        if (next == OrderStatus.PAID) return payOrderWithCash(id);
+        boolean valid = switch (old) {
+            case PENDING -> next == OrderStatus.COOKING || next == OrderStatus.CANCELLED;
+            case COOKING -> next == OrderStatus.SERVED || next == OrderStatus.CANCELLED;
+            case SERVED -> next == OrderStatus.CANCELLED;
+            default -> false;
+        };
+        if (order.getOrderType() == OrderType.RESERVATION && next != OrderStatus.CANCELLED) valid = false;
+        if (next == OrderStatus.CANCELLED) {
+            if (order.isPaid()) valid = false;
+            ensureNoPendingPayment(order);
         }
+        if (!valid) throw invalid("Không thể chuyển từ " + old + " sang " + next + ". Dùng chức năng xếp tài xế/check-in/thanh toán tương ứng.");
+        order.setStatus(next); if (next == OrderStatus.CANCELLED) releaseTable(order);
+        return save(order);
+    }
 
-        // 2. Chỉ hủy được đơn đặt bàn còn đang chờ (chưa check-in, chưa hủy, chưa thanh toán)
-        if (order.getOrderType() != OrderType.RESERVATION || order.getStatus() != OrderStatus.PENDING) {
-            throw new RuntimeException("Chỉ có thể hủy đơn đặt bàn đang chờ khách đến.");
-        }
+    @Transactional
+    public Order assignDriverToOrder(Integer id, Integer driverId) {
+        requireOperator(); Order order = lockForUpdate(id);
+        if (order.getOrderType() != OrderType.DELIVERY || !List.of(OrderStatus.SERVED, OrderStatus.PAID).contains(order.getStatus()))
+            throw invalid("Chỉ giao đơn đã chuẩn bị xong.");
+        Account driver = accountRepository.findById(driverId).orElseThrow(() -> invalid("Không tìm thấy tài xế."));
+        if (driver.getRole() != Role.DRIVER) throw invalid("Tài khoản không phải tài xế.");
+        order.setDriver(driver); order.setStatus(OrderStatus.DELIVERING); return save(order);
+    }
 
-        // 3. Quy tắc 1 giờ
-        if (order.getReservationTime() == null) {
-            throw new RuntimeException("Đơn không có giờ hẹn, vui lòng liên hệ nhà hàng để hủy.");
-        }
-        long minutesLeft = Duration.between(LocalDateTime.now(), order.getReservationTime()).toMinutes();
-        if (minutesLeft < CUSTOMER_CANCEL_DEADLINE_MINUTES) {
-            throw new RuntimeException(
-                "Đã quá hạn hủy online: cần hủy trước giờ hẹn ít nhất 1 giờ. Vui lòng gọi nhà hàng để được hỗ trợ.");
-        }
+    @Transactional
+    public Order confirmDelivery(Integer id) {
+        Account user = currentAccount(); Order order = lockForUpdate(id);
+        if (user.getRole() != Role.DRIVER || order.getDriver() == null || !order.getDriver().getId().equals(user.getId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không được phân công đơn này.");
+        if (order.getOrderType() != OrderType.DELIVERY || order.getStatus() != OrderStatus.DELIVERING) throw invalid("Đơn không ở trạng thái đang giao.");
+        order.setStatus(OrderStatus.DELIVERED); return save(order);
+    }
 
-        // 4. Hủy + giải phóng bàn (nếu nhân viên đã xếp bàn)
-        order.setStatus(OrderStatus.CANCELLED);
-        if (order.getDiningTable() != null) {
-            DiningTable table = order.getDiningTable();
-            table.setStatus(TableStatus.AVAILABLE);
-            diningTableRepository.save(table);
-        }
+    @Transactional
+    public Order payOrderWithCash(Integer id) {
+        requireOperator(); Order order = lockForUpdate(id);
+        if (order.isPaid()) return order;
+        ensureNoPendingPayment(order);
+        completePayment(order);
 
-        Order saved = orderRepository.save(order);
-        notifyFrontend();
-        return saved;
+        LocalDateTime paidAt = LocalDateTime.now(ZONE);
+        PaymentTransaction receipt = new PaymentTransaction();
+        receipt.setReference(UUID.randomUUID().toString().replace("-", ""));
+        receipt.setOrder(order);
+        receipt.setAmount(order.getTotalPrice());
+        receipt.setCreatedAt(paidAt);
+        receipt.setExpiresAt(paidAt);
+        receipt.setPaidAt(paidAt);
+        receipt.setStatus(PaymentTransaction.Status.SUCCESS);
+        payments.save(receipt);
+        return order;
+    }
+    // Called by PaymentService within the same transaction after locking the order.
+    public void completePayment(Order order) {
+        if (order.isPaid()) throw invalid("Đơn đã thanh toán.");
+        if (order.getStatus() == OrderStatus.CANCELLED || order.getOrderType() == OrderType.RESERVATION
+                || order.getTotalPrice() == null || order.getTotalPrice().signum() <= 0) throw invalid("Đơn không thể thanh toán.");
+        order.markPaid();
+        if (order.getOrderType() == OrderType.DINE_IN) { order.setStatus(OrderStatus.PAID); releaseTable(order); }
+        save(order);
+    }
+
+    @Transactional
+    public Order assignTableToReservation(Integer id, Integer tableId) {
+        requireOperator(); DiningTable table = lockTable(tableId); Order order = lockForUpdate(id);
+        if (order.getOrderType() != OrderType.RESERVATION || order.getStatus() != OrderStatus.PENDING || order.getDiningTable() != null)
+            throw invalid("Chỉ xếp bàn cho đặt bàn đang chờ và chưa có bàn.");
+        ensureBookable(table); order.setDiningTable(table); table.setStatus(TableStatus.RESERVED);
+        diningTableRepository.save(table); return save(order);
+    }
+    @Transactional
+    public Order checkInReservation(Integer id) {
+        requireOperator(); Order order = lockForUpdate(id);
+        if (order.getOrderType() != OrderType.RESERVATION || order.getStatus() != OrderStatus.PENDING || order.getDiningTable() == null)
+            throw invalid("Đặt bàn phải đang chờ và đã xếp bàn trước khi check-in.");
+        order.setOrderType(OrderType.DINE_IN); order.getDiningTable().setStatus(TableStatus.OCCUPIED);
+        diningTableRepository.save(order.getDiningTable()); return save(order);
+    }
+    @Transactional
+    public Order cancelReservationByCustomer(Integer id) {
+        Account user = currentAccount(); Order order = lockForUpdate(id);
+        if (user.getRole() != Role.CUSTOMER || order.getCustomer() == null || !order.getCustomer().getId().equals(user.getId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền hủy đơn này.");
+        if (order.getOrderType() != OrderType.RESERVATION || order.getStatus() != OrderStatus.PENDING || order.isPaid())
+            throw invalid("Chỉ hủy được đặt bàn đang chờ.");
+        if (order.getReservationTime() == null || Duration.between(LocalDateTime.now(ZONE), order.getReservationTime()).toMinutes() < 60)
+            throw invalid("Cần hủy trước giờ hẹn ít nhất 1 giờ. Vui lòng liên hệ nhà hàng.");
+        order.setStatus(OrderStatus.CANCELLED); releaseTable(order); return save(order);
     }
 }

@@ -30,7 +30,7 @@ public class AdminOrderController {
     public ResponseEntity<?> updateStatus(@PathVariable Integer id, @RequestParam OrderStatus status) {
         try {
             return ResponseEntity.ok(orderService.updateOrderStatus(id, status));
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -40,7 +40,7 @@ public class AdminOrderController {
     public ResponseEntity<?> assignTable(@PathVariable Integer id, @RequestParam Integer tableId) {
         try {
             return ResponseEntity.ok(orderService.assignTableToReservation(id, tableId));
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -50,7 +50,7 @@ public class AdminOrderController {
     public ResponseEntity<?> checkIn(@PathVariable Integer id) {
         try {
             return ResponseEntity.ok(orderService.checkInReservation(id));
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }

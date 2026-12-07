@@ -31,12 +31,12 @@ function escapeHtml(str) {
 // ========================================
 async function loadCategories() {
   const res = await apiFetch("/categories");
-  state.categories = await readBody(res);
+  state.categories = await readList(res);
 }
 
 async function loadProducts() {
   const res = await apiFetch("/products");
-  state.products = await readBody(res);
+  state.products = await readList(res);
 }
 
 async function loadAll() {
@@ -173,12 +173,12 @@ function renderProductsTable() {
     .map((p) => {
       const statusBadge =
         p.status === "AVAILABLE"
-          ? '<span class="badge text-bg-success">Đang bán</span>'
-          : '<span class="badge text-bg-secondary">Hết hàng</span>';
+          ? '<span class="badge bg-success">Đang bán</span>'
+          : '<span class="badge bg-secondary">Hết hàng</span>';
           
       const imgCell = p.imageUrl 
-        ? `<img src="${p.imageUrl}" style="width: 40px; height: 40px; object-fit: cover; border-radius: 4px;">`
-        : `<div class="bg-light text-muted d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; border-radius: 4px; font-size: 10px;">No IMG</div>`;
+        ? `<img src="${escapeHtml(p.imageUrl)}" alt="" class="bb-admin-image" loading="lazy">`
+        : `<span class="bb-admin-image" title="Chưa có ảnh">—</span>`;
 
       return `
       <tr>
@@ -265,7 +265,7 @@ document.getElementById('productImageFile').addEventListener('change', async fun
 
     try {
         // GỌI API UPLOAD (Bước 4 file Java bạn đã tạo)
-        const response = await fetch('/api/images/upload', {
+        const response = await apiFetch('/images/upload', {
             method: 'POST',
             body: formData 
         });

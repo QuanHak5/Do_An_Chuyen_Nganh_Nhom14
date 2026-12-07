@@ -1,0 +1,75 @@
+/* Revenue report */
+.bb-revenue .bb-ops-header { margin-bottom: 1.3rem; }
+.bb-revenue-filters,
+.bb-revenue-kpi,
+.bb-revenue-panel {
+  background: var(--bb-surface);
+  border: 1px solid var(--bb-line);
+  border-radius: var(--bb-radius);
+}
+.bb-revenue-filters { padding: 1rem; display: flex; align-items: end; flex-wrap: wrap; gap: .85rem 1.25rem; }
+.bb-revenue-presets { display: flex; gap: .35rem; flex-wrap: wrap; }
+.bb-revenue-presets .btn[aria-pressed="true"] { background: var(--bb-green); border-color: var(--bb-green); color: #fff; }
+.bb-revenue-dates { flex: 1; display: grid; grid-template-columns: 1fr 1fr minmax(6.4rem, .75fr) auto; align-items: end; gap: .45rem; }
+.bb-revenue-dates > div { min-width: 0; }
+.bb-revenue-dates .form-label { font-size: .75rem; margin-bottom: .25rem; }
+.bb-revenue-dates :is(input, select) { font-size: .86rem; }
+.bb-revenue-overview { margin: 1.3rem 0 .65rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem; }
+.bb-revenue-overview h2, .bb-revenue-panel h2 { margin: 0; font-size: 1.03rem; font-weight: 800; }
+.bb-revenue-range {
+  padding: .35rem .65rem;
+  border-radius: 999px;
+  background: var(--bb-wash);
+  color: var(--bb-green);
+  font-size: .75rem;
+  font-weight: 600;
+}
+.bb-revenue-kpis { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .65rem; }
+.bb-revenue-kpi { grid-column: span 3; padding: .85rem 1rem; min-width: 0; }
+.bb-revenue-kpi:nth-child(-n+3) { grid-column: span 4; }
+.bb-revenue-kpi h3 { font-weight: 700; font-size: .81rem; margin: 0 0 .45rem; }
+.bb-revenue-kpi p { color: var(--bb-green); font-size: clamp(1.14rem, 2.4vw, 2rem); font-weight: 800; line-height: 1.2; letter-spacing: -.045em; margin: 0 0 .35rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.bb-revenue-kpi small { color: var(--bb-muted); font-size: .72rem; }
+.bb-revenue-kpi-primary { background: var(--bb-green); border-color: var(--bb-green); box-shadow: var(--bb-shadow); }
+.bb-revenue-kpi-primary :is(h3, p) { color: #fff; }
+.bb-revenue-kpi-primary small { color: #e4ede6; }
+.bb-revenue-charts { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: .85rem; margin-top: .95rem; }
+.bb-revenue-panel { min-width: 0; padding: clamp(.8rem, 2vw, 1.25rem); }
+.bb-revenue-panel header { margin-bottom: .75rem; }
+.bb-revenue-panel header p { margin: .32rem 0 0; color: var(--bb-muted); font-size: .78rem; }
+.bb-revenue-chart { overflow-x: auto; padding-block: .3rem; }
+.bb-revenue-chart svg { display: block; width: 100%; min-width: 28rem; height: auto; color: var(--bb-muted); }
+.bb-revenue-chart text { fill: currentColor; font-size: 12px; font-family: var(--bb-font); }
+.bb-revenue-gridline { stroke: var(--bb-line); stroke-width: 1; }
+.bb-revenue-area { fill: #d977452b; }
+.bb-revenue-line { stroke: var(--bb-action); stroke-width: 2.5; fill: none; stroke-linejoin: round; }
+.bb-revenue-point { fill: var(--bb-action); stroke: #fff; stroke-width: 1.5; }
+.bb-revenue-trend summary { color: var(--bb-green); font-size: .8rem; font-weight: 700; cursor: pointer; }
+.bb-revenue-trend .table-responsive { margin-top: .55rem; max-height: 20rem; }
+.bb-revenue-trend .table, .bb-revenue-top .table { font-size: .85rem; }
+.bb-revenue-top td:first-child { min-width: 9rem; overflow-wrap: anywhere; font-weight: 600; }
+.bb-revenue-top td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bb-revenue-bars { display: grid; gap: .75rem; }
+.bb-revenue-bar-label { display: flex; align-items: baseline; justify-content: space-between; gap: .55rem; font-size: .82rem; color: var(--bb-green); }
+.bb-revenue-bar-label strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bb-revenue-meter { height: .43rem; background: var(--bb-wash); border-radius: 999px; margin-top: .27rem; overflow: hidden; }
+.bb-revenue-meter span { display: block; width: var(--bb-report-share, 0%); height: 100%; background: var(--bb-green); border-radius: inherit; }
+.bb-revenue-meter[data-key="DELIVERY"] span { background: var(--bb-primary); }
+.bb-revenue-meter[data-key="RESERVATION"] span { background: #a47630; }
+.bb-revenue-meter[data-key="CANCELLED"] span { background: var(--bb-danger); }
+.bb-revenue-footnote { margin: 1rem 0 0; color: var(--bb-muted); font-size: .78rem; }
+
+@media (max-width: 1199px) and (min-width: 992px) {
+  .bb-revenue-charts { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .bb-revenue-chart svg { min-width: 26rem; }
+}
+@media (max-width: 767px) {
+  .bb-revenue-charts { grid-template-columns: minmax(0, 1fr); }
+  .bb-revenue-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bb-revenue-kpi, .bb-revenue-kpi:nth-child(-n+3) { grid-column: auto; }
+  .bb-revenue-kpi.bb-revenue-kpi-primary { grid-column: 1 / -1; }
+  .bb-revenue-panel { padding: .85rem; }
+}
+@media (max-width: 510px) {
+  .bb-revenue-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; }
+}

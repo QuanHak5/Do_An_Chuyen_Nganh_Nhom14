@@ -23,6 +23,7 @@ public class CategoryController {
     // API Thêm mới một danh mục (Phương thức POST)
     @PostMapping
     public Category createCategory(@RequestBody Category category) {
+        category.setId(null);
         return categoryService.saveCategory(category);
     }
     // API Cập nhật danh mục (Phương thức PUT)

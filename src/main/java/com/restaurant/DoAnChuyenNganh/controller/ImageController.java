@@ -18,8 +18,10 @@ public class ImageController {
         try {
             String imageUrl = cloudinaryService.uploadImage(file);
             return ResponseEntity.ok(imageUrl); // Trả về link ảnh thành công
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Lỗi tải ảnh: " + e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (java.io.IOException e) {
+            return ResponseEntity.status(502).body("Không tải được ảnh. Vui lòng kiểm tra cấu hình và kết nối Cloudinary.");
         }
     }
 }
