@@ -3,197 +3,562 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#F8F5EF" />
-  <title>Đặt món và đặt bàn · Bếp &amp; Bàn</title>
+  <title>Bếp &amp; Bàn — Đặt món giao tận nơi &amp; Đặt bàn trực tuyến</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet" />
   <link
     href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/customer-home.css" />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+  />
+  <link
+    href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body class="customer-page">
-  <div class="home-content">
-      <header class="home-header">
-        <div class="container home-header-inner">
-          <a class="home-wordmark" href="/">Bếp <span>&amp;</span> Bàn</a>
-          <nav class="home-nav" aria-label="Điều hướng chính">
-            <a href="#thuc-don">Thực đơn</a>
-            <a href="#openReservationBtn" data-reservation-link>Đặt bàn</a>
-          </nav>
-          <div class="home-auth" id="authArea"></div>
+  <nav class="navbar navbar-dark app-navbar">
+    <div class="container gap-2">
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <a class="navbar-brand mb-0 text-decoration-none" href="/">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>Bếp &amp; Bàn</span>
+        </a>
+        <button type="button" class="header-location-btn" id="headerLocationBtn" title="Chọn vị trí &amp; định vị giao hàng">
+          <span class="header-location-label"><i class="bi bi-geo-alt-fill me-1"></i>Giao đến:</span>
+          <span class="header-location-text" id="headerLocationText">Chọn vị trí giao hàng</span>
+          <i class="bi bi-chevron-down header-location-chevron"></i>
+        </button>
+      </div>
+      <div class="d-flex align-items-center gap-2" id="authArea"></div>
+    </div>
+  </nav>
+
+  <div id="paymentResultBanner" class="container mt-3"></div>
+
+  <!-- HERO SPLIT EDITORIAL -->
+  <header class="customer-hero-split">
+    <div class="container">
+      <div class="row align-items-center g-4 g-lg-5">
+        <div class="col-lg-6">
+          <div class="hero-eyebrow">
+            <span class="hero-live-dot" aria-hidden="true"></span>
+            <span>Đang mở cửa · 09:00 – 22:30</span>
+          </div>
+          <h1>Hương vị Việt tròn đầy cho mọi <em>cuộc hẹn.</em></h1>
+          <p class="hero-lead">
+            Đặt món nóng hổi giao tận cửa với định vị GPS chính xác, hoặc giữ bàn trước chỉ trong 30 giây cùng thực đơn đặt trước tiện lợi.
+          </p>
+          <div class="hero-actions">
+            <button type="button" class="btn btn-warning btn-lg fw-bold hero-btn-reserve" id="openReservationBtn">
+              <i class="bi bi-calendar-check me-2"></i>Đặt bàn online
+            </button>
+            <a href="#thuc-don" class="btn btn-outline-light hero-btn-menu">
+              Khám phá thực đơn <i class="bi bi-arrow-down ms-1"></i>
+            </a>
+          </div>
+          <div class="hero-metrics">
+            <div>
+              <div class="hero-metric-val">25–35 phút</div>
+              <div class="hero-metric-lbl">Giao nóng tận nơi</div>
+            </div>
+            <div>
+              <div class="hero-metric-val">Ghim GPS</div>
+              <div class="hero-metric-lbl">Tài xế tìm đúng cổng</div>
+            </div>
+            <div>
+              <div class="hero-metric-val">VNPay &amp; Chat</div>
+              <div class="hero-metric-lbl">Theo dõi trực tiếp</div>
+            </div>
+          </div>
         </div>
-      </header>
+        <div class="col-lg-6">
+          <div class="hero-visual-frame">
+            <img
+              src="/images/bep-ban-table.webp"
+              alt="Mâm cơm Việt ấm cúng tại Bếp & Bàn"
+              class="hero-visual-img"
+            />
+            <div class="hero-visual-caption">
+              <div>
+                <div class="hero-visual-title">Bếp Việt Đương Đại · Bếp &amp; Bàn</div>
+                <div class="hero-visual-sub">Chế biến tươi mới ngay khi nhận đơn</div>
+              </div>
+              <span class="hero-rating-pill">★ 4.9 · Yêu thích</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
 
-      <main id="noi-dung">
-        <div id="paymentResultBanner" class="container home-banner" aria-live="polite"></div>
+  <!-- 3 ĐIỂM NỔI BẬT -->
+  <section class="container promise-strip">
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="promise-card">
+          <span class="promise-icon promise-icon--warm"><i class="bi bi-fire"></i></span>
+          <div>
+            <div class="promise-title">Chế biến tại bếp ngay khi đặt</div>
+            <div class="promise-desc">Đóng gói giữ nhiệt cẩn thận, đảm bảo món nóng giòn khi tới tay bạn.</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="promise-card">
+          <span class="promise-icon"><i class="bi bi-geo-alt-fill"></i></span>
+          <div>
+            <div class="promise-title">Định vị GPS &amp; Ghi chú chi tiết</div>
+            <div class="promise-desc">Hỗ trợ ghim bản đồ và ghi chú hẻm/tầng giúp tài xế giao chuẩn xác.</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="promise-card">
+          <span class="promise-icon promise-icon--rose"><i class="bi bi-calendar2-week"></i></span>
+          <div>
+            <div class="promise-title">Đặt bàn &amp; Gọi món trước</div>
+            <div class="promise-desc">Chọn khung giờ ăn chuẩn xác, vào bàn là có món ngay không phải chờ lâu.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-        <section class="container customer-hero" aria-labelledby="homeTitle">
-          <div class="home-hero-copy">
-            <h1 id="homeTitle">Món ngon<br />cho mọi <em>cuộc hẹn.</em></h1>
-            <p>Chọn món yêu thích để giao tận nơi, hoặc đặt một bàn tại Bếp &amp; Bàn.</p>
-            <div class="home-hero-actions">
-              <a href="#thuc-don" class="btn home-btn home-btn-primary">Xem thực đơn</a>
-              <button type="button" class="btn home-btn home-btn-outline" id="openReservationBtn">
-                Đặt bàn
+  <!-- SỰ KIỆN & KHO VOUCHER HÔM NAY -->
+  <section class="container mt-4">
+    <div class="promo-event-strip">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+          <div class="fw-bold fs-6"><i class="bi bi-ticket-perforated-fill text-primary me-2"></i>Ưu đãi &amp; Sự kiện Săn Voucher hôm nay</div>
+          <div class="small text-muted">Lưu mã giảm giá hoặc điểm danh hằng ngày để nhận thêm Xu &amp; Voucher độc quyền.</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          <a href="/account?tab=checkin" class="btn btn-primary btn-sm fw-semibold">
+            <i class="bi bi-calendar2-check me-1"></i>Điểm danh nhận quà
+          </a>
+          <a href="/account?tab=vouchers" class="btn btn-outline-primary btn-sm fw-semibold">
+            <i class="bi bi-wallet2 me-1"></i>Kho Voucher của tôi
+          </a>
+        </div>
+      </div>
+      <div class="promo-chip-list" id="promoVoucherStrip">
+        <div class="small text-muted">Đang tải ưu đãi...</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- THỰC ĐƠN CHÍNH -->
+  <main class="container py-5" id="thuc-don">
+    <div class="menu-control-panel">
+      <div class="menu-control-top">
+        <div>
+          <h2 class="section-title">Thực đơn hôm nay</h2>
+          <p class="section-subtitle">Bấm vào từng món để xem chi tiết hoặc thêm nhanh vào giỏ hàng</p>
+        </div>
+        <div class="menu-toolbar">
+          <div class="menu-search-box">
+            <i class="bi bi-search menu-search-icon" aria-hidden="true"></i>
+            <input
+              type="search"
+              class="form-control form-control-sm"
+              id="menuSearchInput"
+              placeholder="Tìm món ăn, đồ uống..."
+              autocomplete="off"
+            />
+          </div>
+          <select class="form-select form-select-sm menu-sort-select" id="menuSortSelect" aria-label="Sắp xếp món">
+            <option value="default">Sắp xếp: Mặc định</option>
+            <option value="price_asc">Giá: Thấp → Cao</option>
+            <option value="price_desc">Giá: Cao → Thấp</option>
+            <option value="name_asc">Tên: A → Z</option>
+          </select>
+          <span class="menu-count-badge" id="menuCountBadge">0 món</span>
+        </div>
+      </div>
+
+      <div class="menu-control-tabs">
+        <div id="categoryTabs" class="category-tabs"></div>
+      </div>
+    </div>
+
+    <div id="productGrid" class="menu-grid"></div>
+
+    <!-- BANNER ĐẶT BÀN CUỐI TRANG -->
+    <section class="reservation-spotlight mt-5">
+      <div class="row align-items-center g-4">
+        <div class="col-lg-8">
+          <div class="spotlight-eyebrow">Trải nghiệm tại quán</div>
+          <h2 class="mb-2">Hẹn bạn bè hay sum họp gia đình tối nay?</h2>
+          <p class="mb-0" style="color:#fff4e4;">
+            Giữ trước bàn đẹp theo khung giờ bạn muốn và chọn sẵn món yêu thích để nhà hàng chuẩn bị chu đáo nhất.
+          </p>
+          <div class="spotlight-tags">
+            <span class="spotlight-tag"><i class="bi bi-check2 me-1"></i>Giữ bàn miễn phí</span>
+            <span class="spotlight-tag"><i class="bi bi-clock me-1"></i>Chọn khung giờ linh hoạt</span>
+            <span class="spotlight-tag"><i class="bi bi-bag-check me-1"></i>Có thể đặt món trước</span>
+          </div>
+        </div>
+        <div class="col-lg-4 text-lg-end">
+          <button type="button" class="btn btn-warning btn-lg fw-bold rounded-pill px-4" id="openReservationBtnSecondary">
+            <i class="bi bi-calendar-check me-2"></i>Đặt bàn ngay
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <div class="site-footer-brand">Bếp &amp; Bàn</div>
+        <div class="small text-muted">Mở cửa mỗi ngày · 09:00 – 22:30 · Đặt món giao tận nơi &amp; Đặt bàn trực tuyến</div>
+      </div>
+      <div class="d-flex flex-wrap gap-3 small">
+        <a href="#thuc-don" class="footer-link">Thực đơn</a>
+        <a href="/customer-orders" class="footer-link">Đơn của tôi</a>
+        <a href="/login" class="footer-link">Tài khoản</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- TOAST THÔNG BÁO THÊM MÓN -->
+  <div id="cartToast" class="app-toast" role="status" aria-live="polite"></div>
+
+  <button
+    type="button"
+    class="cart-fab"
+    data-bs-toggle="offcanvas"
+    data-bs-target="#cartDrawer"
+  >
+    <span><i class="bi bi-bag-check-fill me-2"></i>Giỏ hàng (<span id="cartCount">0</span>)</span>
+    <span id="cartTotalLabel">0 đ</span>
+  </button>
+
+  <!-- MODAL XEM CHI TIẾT MÓN ĂN -->
+  <div class="modal fade" id="dishDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div id="dishModalMedia"></div>
+        <div class="modal-body p-4">
+          <span class="menu-item-category mb-2" id="dishModalCategory">Danh mục</span>
+          <h3 class="h4 fw-bold mb-1" id="dishModalName">Tên món</h3>
+          <div class="fs-5 fw-bold mb-3" style="color:var(--ember-dark); font-variant-numeric: tabular-nums;" id="dishModalPrice">0 đ</div>
+          <p class="small text-muted mb-4">
+            Món được chế biến tươi mới khi có đơn, đóng gói cẩn thận để giữ trọn hương vị khi giao đến bạn.
+          </p>
+          <div class="d-flex align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-2">
+              <button type="button" class="qty-btn" id="dishModalDec">−</button>
+              <span class="fw-bold px-2" id="dishModalQty">1</span>
+              <button type="button" class="qty-btn" id="dishModalInc">+</button>
+            </div>
+            <button type="button" class="btn btn-primary flex-fill py-2" id="dishModalAddBtn">
+              Thêm vào giỏ
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CHỌN VỊ TRÍ & ĐỊNH VỊ GPS -->
+  <div class="modal fade" id="locationModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header modal-header--brand">
+          <h5 class="modal-title fw-bold"><i class="bi bi-geo-alt-fill me-2"></i>Chọn vị trí giao hàng</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4 d-flex flex-column gap-3">
+          <div class="d-flex flex-wrap gap-2">
+            <div class="input-group flex-fill">
+              <input
+                type="search"
+                class="form-control"
+                id="locSearchInput"
+                placeholder="Tìm tên đường, tòa nhà, khu vực..."
+                autocomplete="off"
+              />
+              <button type="button" class="btn btn-outline-primary" id="locSearchBtn">
+                <i class="bi bi-search me-1"></i>Tìm địa chỉ
               </button>
             </div>
+            <button type="button" class="btn btn-gps px-3" id="modalLocateMeBtn">
+              <i class="bi bi-crosshair me-1"></i>Định vị GPS hiện tại
+            </button>
           </div>
-          <img class="home-hero-image" src="/images/bep-ban-table.webp" width="1440" height="960"
-            alt="" fetchpriority="high" />
-        </section>
 
-        <section class="home-menu" id="thuc-don" aria-labelledby="menuTitle">
-          <div class="container">
-            <h2 id="menuTitle" tabindex="-1">Thực đơn</h2>
-            <div class="home-menu-controls">
-              <label class="visually-hidden" for="productSearch">Tìm món ăn</label>
-              <input type="search" id="productSearch" class="form-control" placeholder="Tìm món ăn…" autocomplete="off" />
-              <label class="visually-hidden" for="productSort">Sắp xếp món ăn</label>
-              <select id="productSort" class="form-select">
-                <option value="default">Mặc định</option>
-                <option value="price-asc">Giá tăng dần</option>
-                <option value="price-desc">Giá giảm dần</option>
-              </select>
-            </div>
-            <div id="categoryTabs" class="category-tabs" role="group" aria-label="Danh mục món ăn"></div>
-            <div id="productGrid" class="menu-grid" aria-busy="true">
-              <p class="home-menu-state" role="status">Đang tải thực đơn…</p>
+          <div id="modalDefaultAddressBar" class="d-none p-2 rounded-3 border bg-light"></div>
+
+          <div id="locSearchResults" class="loc-search-results d-none"></div>
+
+          <div class="location-map-wrap">
+            <div id="modalMap" class="modal-map-canvas"></div>
+            <div class="location-map-bar">
+              <span>Kéo ghim đỏ hoặc chạm vào bản đồ để chọn đúng vị trí giao hàng</span>
+              <span class="fw-semibold" id="modalCoordsLabel">Chưa chọn ghim</span>
             </div>
           </div>
-        </section>
-      </main>
 
-      <footer class="home-footer">
-        <div class="container home-footer-inner">
-          <a class="home-wordmark" href="/">Bếp <span>&amp;</span> Bàn</a>
-          <a href="#thuc-don">Thực đơn</a>
-          <a href="#openReservationBtn" data-reservation-link>Đặt bàn</a>
+          <div id="modalLocationStatus" class="location-status"></div>
+
+          <div class="row g-2">
+            <div class="col-md-7">
+              <label for="modalAddressInput" class="form-label small mb-1">Địa chỉ hiển thị</label>
+              <input type="text" class="form-control form-control-sm" id="modalAddressInput" placeholder="Số nhà, tên đường, phường/xã..." />
+            </div>
+            <div class="col-md-5">
+              <label for="modalLocationNote" class="form-label small mb-1">Ghi chú định vị (hẻm, tầng, cổng...)</label>
+              <input type="text" class="form-control form-control-sm" id="modalLocationNote" maxlength="200" placeholder="VD: Cổng xanh, gọi khi tới sảnh..." />
+            </div>
+          </div>
         </div>
-      </footer>
-  </div>
-
-  <!-- NÚT GIỎ HÀNG NỔI -->
-  <div class="home-cart-dock">
-    <button
-      type="button"
-      class="cart-fab"
-      data-bs-toggle="offcanvas"
-      data-bs-target="#cartDrawer"
-      aria-controls="cartDrawer"
-    >
-      <span class="home-cart-icon" aria-hidden="true"></span>
-      <span>Giỏ hàng <span class="home-cart-count" id="cartCount">0</span></span>
-      <span class="home-cart-total" id="cartTotalLabel">0 đ</span>
-    </button>
-  </div>
-  <div id="cartStatus" class="visually-hidden" role="status"></div>
-
-  <!-- OFFCANVAS: GIỎ HÀNG + FORM GIAO HÀNG -->
-  <div class="offcanvas offcanvas-end" tabindex="-1" id="cartDrawer" aria-labelledby="cartDrawerTitle">
-    <div class="offcanvas-header">
-      <h2 class="offcanvas-title" id="cartDrawerTitle">Giỏ hàng của bạn</h2>
-      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng giỏ hàng"></button>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" class="btn btn-primary fw-bold" id="confirmLocationBtn">Xác nhận vị trí này</button>
+        </div>
+      </div>
     </div>
-    <div class="offcanvas-body d-flex flex-column">
-      <div id="cartDrawerList" class="mb-3"></div>
-      <div class="d-flex justify-content-between fw-semibold pt-2 mb-4 cart-total-row">
-        <span>Tạm tính</span>
-        <span id="cartDrawerSubtotal">0 đ</span>
-      </div>
+  </div>
 
-      <h3 class="home-form-heading">Thông tin giao hàng</h3>
-      <div class="mb-2">
-        <label for="checkoutName" class="form-label small">Họ và tên</label>
-        <input type="text" class="form-control" id="checkoutName" autocomplete="shipping name" />
+  <!-- OFFCANVAS: GIỎ HÀNG + ĐỊNH VỊ GPS + GIAO HÀNG -->
+  <div class="offcanvas offcanvas-end cart-offcanvas" tabindex="-1" id="cartDrawer">
+    <div class="offcanvas-header">
+      <div>
+        <h2 class="offcanvas-title h5 mb-0">Giỏ hàng &amp; Giao hàng</h2>
+        <div class="small text-muted">Kiểm tra món và ghim vị trí nhận hàng chính xác</div>
       </div>
-      <div class="mb-2">
-        <label for="checkoutPhone" class="form-label small">Số điện thoại</label>
-        <input type="tel" class="form-control" id="checkoutPhone" autocomplete="shipping tel" />
-      </div>
-      <div class="mb-2">
-        <label for="checkoutAddress" class="form-label small">Địa chỉ giao hàng</label>
-        <input type="text" class="form-control" id="checkoutAddress" autocomplete="shipping street-address" />
-      </div>
-      <div class="mb-3">
-        <label for="checkoutNote" class="form-label small">Ghi chú (tuỳ chọn)</label>
-        <textarea class="form-control" id="checkoutNote" rows="2"></textarea>
-      </div>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column gap-3">
+      <section class="drawer-section">
+        <div class="drawer-section-title">1. Món đã chọn</div>
+        <div id="cartDrawerList" class="mb-2"></div>
+        <div class="d-flex justify-content-between fw-semibold pt-2 cart-total-row">
+          <span>Tạm tính</span>
+          <span id="cartDrawerSubtotal">0 đ</span>
+        </div>
+        <div class="d-flex justify-content-between small text-success fw-semibold mt-1 d-none" id="cartDiscountRow">
+          <span>Giảm giá Voucher (<span id="cartAppliedVoucherTag"></span>)</span>
+          <span id="cartDiscountAmount">-0 đ</span>
+        </div>
+        <div class="d-flex justify-content-between fw-bold mt-2 pt-2 border-top">
+          <span>Tổng thanh toán</span>
+          <span id="cartFinalTotal" class="text-danger">0 đ</span>
+        </div>
+      </section>
 
-      <p class="home-help">Đăng nhập bằng tài khoản khách hàng để đặt hàng. Bạn sẽ được chuyển đến VNPay để thanh toán.</p>
-      <button type="button" class="btn home-btn home-btn-primary w-100" id="checkoutSubmitBtn">
-        Đặt hàng &amp; Thanh toán VNPay
-      </button>
+      <section class="drawer-section">
+        <div class="drawer-section-title">2. Thông tin người nhận</div>
+        <div id="checkoutPhoneModeBar" class="d-none"></div>
+        <div class="row g-2">
+          <div class="col-md-6">
+            <label for="checkoutName" class="form-label small mb-1">Họ và tên <span class="text-danger">*</span></label>
+            <input type="text" class="form-control form-control-sm" id="checkoutName" placeholder="Nhập họ tên" />
+          </div>
+          <div class="col-md-6">
+            <label for="checkoutPhone" class="form-label small mb-1">Số điện thoại <span class="text-danger">*</span></label>
+            <input type="tel" class="form-control form-control-sm" id="checkoutPhone" placeholder="VD: 0912345678" />
+          </div>
+        </div>
+      </section>
+
+      <section class="drawer-section">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+          <div class="drawer-section-title mb-0">3. Địa chỉ &amp; Định vị GPS</div>
+          <div class="d-flex gap-1 flex-wrap">
+            <button type="button" class="btn btn-sm btn-gps" id="locateMeBtn">
+              <i class="bi bi-crosshair me-1"></i>Định vị hiện tại
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="toggleMapBtn" title="Mở bản đồ kéo ghim">
+              <i class="bi bi-map me-1"></i>Bản đồ
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="openLocationModalFromCartBtn" title="Tìm địa chỉ trên bản đồ lớn">
+              <i class="bi bi-search me-1"></i>Tìm
+            </button>
+          </div>
+        </div>
+
+        <div id="checkoutAddressModeBar" class="d-none"></div>
+
+        <div class="mb-2">
+          <label for="checkoutAddress" class="form-label small mb-1">Địa chỉ giao hàng <span class="text-danger">*</span></label>
+          <input
+            type="text"
+            class="form-control form-control-sm"
+            id="checkoutAddress"
+            placeholder="Bấm 'Định vị hiện tại' hoặc nhập số nhà, tên đường..."
+          />
+        </div>
+
+        <div id="locationStatus" class="location-status mb-2"></div>
+
+        <div id="locationMapWrap" class="location-map-wrap d-none mb-2">
+          <div id="locationMap" class="location-map-canvas"></div>
+          <div class="location-map-bar">
+            <span>Kéo ghim đỏ trên bản đồ để chỉnh đúng cổng nhà bạn</span>
+            <button type="button" class="btn-clear-gps" id="clearLocationBtn">Bỏ ghim</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="checkoutLocationNote" class="form-label small mb-1">
+            Ghi chú định vị (cho tài xế dễ tìm)
+          </label>
+          <input
+            type="text"
+            class="form-control form-control-sm"
+            id="checkoutLocationNote"
+            maxlength="200"
+            placeholder="VD: Hẻm 15, nhà cổng xanh, đối diện tạp hóa, gọi khi tới sảnh..."
+          />
+        </div>
+      </section>
+
+      <section class="drawer-section">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div class="drawer-section-title mb-0">4. Voucher giảm giá</div>
+          <a href="/account?tab=vouchers" class="small fw-semibold text-decoration-none">Kho Voucher</a>
+        </div>
+        <select class="form-select form-select-sm mb-2 d-none" id="checkoutVoucherSelect">
+          <option value="">-- Chọn voucher từ ví của bạn --</option>
+        </select>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control text-uppercase" id="checkoutVoucherCode" placeholder="Nhập mã giảm giá (VD: CHAOBANMOI)" />
+          <button type="button" class="btn btn-outline-primary fw-semibold" id="applyVoucherBtn">Áp dụng</button>
+          <button type="button" class="btn btn-outline-secondary d-none" id="clearVoucherBtn" title="Bỏ voucher">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+        <div id="voucherApplyStatus" class="small mt-1"></div>
+      </section>
+
+      <section class="drawer-section">
+        <div class="drawer-section-title">5. Ghi chú món ăn &amp; Thanh toán</div>
+        <div class="mb-3">
+          <label for="checkoutNote" class="form-label small mb-1">Ghi chú cho bếp (tuỳ chọn)</label>
+          <textarea class="form-control form-control-sm" id="checkoutNote" rows="2" placeholder="Ít cay, không hành, thêm đũa muỗng..."></textarea>
+        </div>
+
+        <div class="mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="form-label small fw-semibold mb-0">Phương thức thanh toán</label>
+            <a href="/account?tab=wallets" class="small text-decoration-none fw-semibold">+ Liên kết MoMo / NH</a>
+          </div>
+          <div class="pay-option-list" id="checkoutPaymentOptions"></div>
+        </div>
+
+        <button type="button" class="btn btn-primary w-100 py-2" id="checkoutSubmitBtn">
+          Đặt hàng &amp; Thanh toán VNPay
+        </button>
+        <p class="small text-muted mt-2 mb-0">
+          Cần đăng nhập bằng tài khoản Khách hàng để đặt hàng. Nếu chưa có tài khoản,
+          hệ thống sẽ đưa bạn sang trang đăng ký.
+        </p>
+      </section>
     </div>
   </div>
 
   <!-- MODAL ĐẶT BÀN ONLINE -->
-  <div class="modal fade" id="reservationModal" tabindex="-1" aria-hidden="true" aria-labelledby="reservationTitle">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
+  <div class="modal fade" id="reservationModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
       <div class="modal-content">
-        <div class="modal-header">
-          <h2 class="modal-title" id="reservationTitle">Đặt bàn</h2>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng đặt bàn"></button>
+        <div class="modal-header modal-header--brand">
+          <h5 class="modal-title fw-bold"><i class="bi bi-calendar-check me-2"></i>Đặt bàn online</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
 
         <div class="modal-body p-4">
           <div class="row g-3 mb-4">
             <div class="col-md-6">
               <label for="resName" class="form-label small fw-semibold">Họ và tên <span class="text-danger">*</span></label>
-              <input type="text" class="form-control" id="resName" maxlength="100" autocomplete="name" required />
+              <input type="text" class="form-control" id="resName" maxlength="100" />
             </div>
             <div class="col-md-6">
               <label for="resPhone" class="form-label small fw-semibold">Số điện thoại <span class="text-danger">*</span></label>
-              <input type="tel" class="form-control" id="resPhone" maxlength="15" autocomplete="tel" required />
+              <input type="tel" class="form-control" id="resPhone" maxlength="15" />
             </div>
-            <div class="col-md-6">
-              <label for="resTime" class="form-label small fw-semibold">Giờ đến <span class="text-danger">*</span></label>
-              <input type="datetime-local" class="form-control" id="resTime" required />
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Ngày &amp; Giờ đến <span class="text-danger">*</span></label>
+              <input type="hidden" id="resTime" />
+              <div id="resDateTimePicker"></div>
             </div>
-            <div class="col-md-6">
+            <div class="col-12">
               <label for="resNote" class="form-label small fw-semibold">Ghi chú (số người, yêu cầu...)</label>
-              <input type="text" class="form-control" id="resNote" maxlength="500" />
+              <input type="text" class="form-control" id="resNote" maxlength="500" placeholder="VD: 4 người, ngồi gần cửa sổ, có ghế trẻ em..." />
             </div>
           </div>
 
-          <h3 class="home-form-heading">Chọn món đặt trước <span>(không bắt buộc)</span></h3>
+          <h6 class="fw-bold border-bottom pb-2 mb-3">Chọn món đặt trước (không bắt buộc)</h6>
           <div class="row g-2 mb-2">
             <div class="col-sm-5">
-              <select class="form-select" id="resCategoryFilter" aria-label="Danh mục món đặt trước"></select>
+              <select class="form-select form-select-sm" id="resCategoryFilter"></select>
             </div>
             <div class="col-sm-7">
-              <input type="search" class="form-control" id="resProductSearch" placeholder="Tìm món…" aria-label="Tìm món đặt trước" />
+              <input type="search" class="form-control form-control-sm" id="resProductSearch" placeholder="Tìm món..." />
             </div>
           </div>
-          <div id="resProductList" class="home-res-products mb-3"></div>
+          <div id="resProductList" class="border rounded-3 mb-3" style="max-height:240px; overflow-y:auto;"></div>
 
-          <div class="home-res-summary">
-            <div class="home-form-heading">Món đã chọn</div>
+          <div class="p-3 rounded-3 border" style="background-color: var(--surface-muted);">
+            <div class="small fw-semibold text-muted mb-2">Món đã chọn</div>
             <div id="resCartList"></div>
-            <div class="d-flex justify-content-between fw-bold pt-2 mt-2 cart-total-row">
+            <div class="d-flex justify-content-between fw-bold pt-2 mt-2 border-top">
               <span>Tạm tính</span>
-              <span id="resCartTotal">0 đ</span>
+              <span id="resCartTotal" class="text-danger">0 đ</span>
             </div>
           </div>
 
-          <p class="home-help mt-3 mb-0">
+          <p class="small text-muted mt-3 mb-0">
             Nhà hàng sẽ xếp bàn và liên hệ xác nhận qua số điện thoại bạn cung cấp.
             Món đặt trước được thanh toán tại nhà hàng.
           </p>
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn home-btn home-btn-outline" data-bs-dismiss="modal">Đóng</button>
-          <button type="button" class="btn home-btn home-btn-primary" id="resSubmitBtn">Gửi yêu cầu đặt bàn</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" class="btn btn-primary fw-bold" id="resSubmitBtn">Gửi yêu cầu đặt bàn</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL XÁC NHẬN THANH TOÁN VÍ MOMO / NGÂN HÀNG LIÊN KẾT -->
+  <div class="modal fade" id="walletPayModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header modal-header--brand">
+          <h5 class="modal-title fw-bold"><i class="bi bi-wallet2 me-2"></i>Xác nhận thanh toán</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <p class="small text-muted mb-3">Đơn hàng <strong id="wpOrderId">#0</strong> đã được tạo. Vui lòng xác nhận thanh toán bằng tài khoản đã liên kết:</p>
+          <div class="p-3 rounded-3 border bg-light mb-3">
+            <div class="fw-bold" id="wpProvider">Ví MoMo</div>
+            <div class="small text-muted" id="wpDetail">0912***678</div>
+            <div class="fs-5 fw-bold text-danger mt-2" id="wpAmount">0 đ</div>
+          </div>
+          <div id="wpAlert" class="alert alert-danger d-none small"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Thanh toán sau</button>
+          <button type="button" class="btn btn-primary fw-bold" id="wpConfirmBtn">
+            <i class="bi bi-shield-check me-1"></i>Xác nhận thanh toán ngay
+          </button>
         </div>
       </div>
     </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/js/auth.js"></script>
+  <script src="/js/res-datetime.js"></script>
   <script src="/js/customer.js"></script>
 </body>
 </html>

@@ -3,40 +3,123 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chat hỗ trợ - Bếp &amp; Bàn</title>
+  <title>Hỗ trợ đơn hàng - Bếp &amp; Bàn</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     rel="stylesheet"
   />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="/css/style.css" />
-  <link rel="stylesheet" href="/css/chat-ui.css" />
-  <!-- SockJS: giả lập WebSocket, tự fallback sang polling nếu mạng/trình duyệt chặn WS thuần -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.3.0/sockjs.js"></script>
-  <!-- stomp.js: thư viện STOMP client cổ điển, đúng API stompClient.connect()/.send()/.subscribe() -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
 </head>
-<body class="chat-page">
+<body class="chat-page-body">
   <nav class="navbar navbar-dark app-navbar">
-    <div class="container-fluid">
-      <span class="navbar-brand mb-0">Bếp &amp; Bàn - Chat hỗ trợ</span>
-      <div class="d-flex align-items-center gap-3">
-        <a href="/pos" class="link-light small text-decoration-none">← Về POS</a>
-        <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
+    <div class="container">
+      <a class="navbar-brand mb-0 text-decoration-none" href="/">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Bếp &amp; Bàn</span>
+      </a>
+      <div class="d-flex align-items-center gap-2">
+        <a href="/pos" id="chatBackLink" class="link-light small text-decoration-none d-inline-flex align-items-center gap-1">
+          <i class="bi bi-arrow-left"></i>
+          <span id="chatBackText">Quay lại</span>
+        </a>
+        <button class="btn btn-outline-light btn-sm" id="logoutBtn">
+          <i class="bi bi-box-arrow-right me-1"></i>Đăng xuất
+        </button>
       </div>
     </div>
   </nav>
 
-  <main class="container py-3 d-flex justify-content-center chat-shell">
-    <div class="card chat-card">
-      <div class="card-header d-flex justify-content-between align-items-center">
-        <span>Đơn hàng #<span id="chatOrderId">-</span></span>
-        <span id="chatStatus" class="badge text-bg-secondary">Đang kết nối...</span>
-      </div>
-      <div id="chatMessages" class="card-body chat-messages"></div>
-      <div class="card-footer d-flex gap-2">
-        <input type="text" id="chatInput" class="form-control" placeholder="Nhập tin nhắn..." autocomplete="off" />
-        <button type="button" id="chatSendBtn" class="btn btn-primary">Gửi</button>
-      </div>
+  <main class="container py-4">
+    <div class="chat-shell">
+      <!-- Cột thông tin đơn hàng bên trái -->
+      <aside class="chat-sidebar">
+        <div class="chat-sidebar-head">
+          <div class="chat-avatar-badge">
+            <i class="bi bi-headset"></i>
+          </div>
+          <div>
+            <div class="fw-bold text-dark">Hỗ trợ đơn #<span id="chatOrderId">-</span></div>
+            <div class="small text-muted">Kênh trao đổi trực tiếp</div>
+          </div>
+        </div>
+
+        <div class="chat-sidebar-meta" id="chatOrderMeta">
+          <div class="chat-meta-row">
+            <span class="chat-meta-label">Trạng thái kết nối</span>
+            <span id="chatStatus" class="badge text-bg-secondary rounded-pill">Đang kết nối...</span>
+          </div>
+          <div class="chat-meta-row">
+            <span class="chat-meta-label">Tình trạng đơn</span>
+            <span id="chatOrderStatusText" class="fw-semibold small text-dark">Đang tải...</span>
+          </div>
+          <div class="chat-meta-row">
+            <span class="chat-meta-label">Tổng thanh toán</span>
+            <span id="chatOrderTotalText" class="fw-bold small" style="color:var(--ember-dark); font-variant-numeric: tabular-nums;">-</span>
+          </div>
+          <div class="chat-meta-address d-none" id="chatOrderAddressWrap">
+            <div class="chat-meta-label mb-1">Địa chỉ / Bàn</div>
+            <div class="small text-dark" id="chatOrderAddressText"></div>
+          </div>
+        </div>
+
+        <div class="chat-participants">
+          <div class="chat-meta-label mb-2">Thành viên trong phòng chat</div>
+          <div class="d-flex flex-wrap gap-1">
+            <span class="chat-role-pill"><i class="bi bi-person me-1"></i>Khách hàng</span>
+            <span class="chat-role-pill"><i class="bi bi-shop me-1"></i>Nhà hàng</span>
+            <span class="chat-role-pill"><i class="bi bi-truck me-1"></i>Tài xế</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Khung hội thoại chính bên phải -->
+      <section class="chat-main">
+        <header class="chat-main-header">
+          <div class="d-flex align-items-center gap-2">
+            <span class="chat-live-indicator" id="chatLiveDot"></span>
+            <div>
+              <div class="fw-bold text-dark" style="font-size:0.98rem;">
+                Phòng chat đơn hàng #<span id="chatHeaderOrderId">-</span>
+              </div>
+              <div class="small text-muted" id="chatSubHeader">Phản hồi theo thời gian thực</div>
+            </div>
+          </div>
+          <span class="chat-user-chip d-none d-sm-inline-flex" id="chatCurrentUserChip"></span>
+        </header>
+
+        <div id="chatMessages" class="chat-messages">
+          <div class="chat-empty-state" id="chatEmptyState">
+            <i class="bi bi-chat-square-text fs-2 mb-2 text-muted"></i>
+            <div>Đang tải nội dung hội thoại...</div>
+          </div>
+        </div>
+
+        <div class="chat-quick-replies" id="chatQuickReplies"></div>
+
+        <footer class="chat-composer">
+          <div class="chat-input-group">
+            <input
+              type="text"
+              id="chatInput"
+              class="form-control chat-input-field"
+              placeholder="Nhập tin nhắn trao đổi về đơn hàng..."
+              autocomplete="off"
+            />
+            <button type="button" id="chatSendBtn" class="btn btn-primary chat-send-btn" aria-label="Gửi tin nhắn">
+              <span>Gửi</span>
+              <i class="bi bi-send-fill"></i>
+            </button>
+          </div>
+        </footer>
+      </section>
     </div>
   </main>
 

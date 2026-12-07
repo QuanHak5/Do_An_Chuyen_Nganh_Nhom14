@@ -309,7 +309,7 @@ function renderTableOverview(panel, table) {
   const staleReserved = !activeOrder && table.status === "RESERVED"; // bàn kẹt trạng thái tím
 
   const purpleBadge = (text) =>
-    `<span class="badge fs-6" style="background-color:#8540f5;color:white;">${text}</span>`;
+    `<span class="badge fs-6" style="background-color:#DE741C;color:white;">${text}</span>`;
 
   let badge;
   if (isReservation) badge = purpleBadge(`Đã đặt trước · #${activeOrder.id}`);
@@ -321,13 +321,13 @@ function renderTableOverview(panel, table) {
   if (isReservation) {
     buttons = `
       <button class="btn btn-success flex-fill py-3 fw-bold shadow-sm" onclick="checkInReservation(${activeOrder.id})">
-        ✅ Khách đã đến
+        <i class="bi bi-check-circle me-1"></i>Khách đã đến
       </button>
       <button class="btn btn-primary flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('ADD_ITEM')">
         + Thêm món
       </button>
       <button class="btn btn-outline-danger flex-fill py-3 fw-bold shadow-sm" onclick="cancelReservation(${activeOrder.id})">
-        ❌ Hủy đặt bàn
+        <i class="bi bi-x-circle me-1"></i>Hủy đặt bàn
       </button>`;
   } else {
     buttons = `
@@ -335,8 +335,8 @@ function renderTableOverview(panel, table) {
         + Thêm món
       </button>
       ${canReserve ? `
-      <button class="btn flex-fill py-3 fw-bold shadow-sm text-white" style="background-color:#8540f5;"
-              onclick="openReservationModal(${table.id})">📅 Đặt bàn</button>` : ""}
+      <button class="btn flex-fill py-3 fw-bold shadow-sm text-dark" style="background-color:#FEA837;"
+              onclick="openReservationModal(${table.id})"><i class="bi bi-calendar-check me-1"></i>Đặt bàn</button>` : ""}
       ${activeOrder ? `
       <button class="btn btn-warning flex-fill py-3 fw-bold shadow-sm" onclick="switchPanelMode('PAYMENT')">
         $ Thanh toán
@@ -371,8 +371,8 @@ function renderTableOverview(panel, table) {
 
 function renderReservationInfoBlock(order) {
   return `
-    <div class="p-3 mb-3 rounded border" style="border-color:#8540f5 !important; background:#f6f0ff;">
-      <div class="fw-bold mb-2" style="color:#8540f5;">Thông tin đặt bàn</div>
+    <div class="p-3 mb-3 rounded border" style="border-color:#FEA837 !important; background:#fff7ea;">
+      <div class="fw-bold mb-2" style="color:#b95a0d;">Thông tin đặt bàn</div>
       <div class="small"><strong>Khách:</strong> ${escapeHtml(order.customerName || "—")}
         &nbsp;|&nbsp; <strong>SĐT:</strong> ${escapeHtml(order.customerPhone || "—")}</div>
       <div class="small"><strong>Giờ hẹn:</strong> ${formatDateTime(order.reservationTime)}</div>
@@ -1088,10 +1088,10 @@ function renderOnlineReservations() {
   container.innerHTML = pending
     .map(
       (o) => `
-      <div class="mb-2 p-2 border rounded bg-white" style="border-left:4px solid #8540f5 !important;">
+      <div class="mb-2 p-2 border rounded bg-white" style="border-left:4px solid #FEA837 !important;">
         <div class="d-flex justify-content-between">
           <span class="fw-semibold small">#${o.id} - ${escapeHtml(o.customerName || "Khách")}</span>
-          <span class="small fw-bold" style="color:#8540f5;">${formatDateTime(o.reservationTime)}</span>
+          <span class="small fw-bold" style="color:#b95a0d;">${formatDateTime(o.reservationTime)}</span>
         </div>
         <div class="text-muted small">${escapeHtml(o.customerPhone || "")}
           ${(o.orderDetails || []).length ? ` · ${(o.orderDetails || []).length} món đặt trước` : ""}</div>
@@ -1100,7 +1100,7 @@ function renderOnlineReservations() {
           <select class="form-select form-select-sm" data-res-table-select="${o.id}">
             <option value="">-- Chọn bàn --</option>${tableOptions}
           </select>
-          <button class="btn btn-sm text-white text-nowrap py-0" style="background-color:#8540f5;"
+          <button class="btn btn-sm text-white text-nowrap py-0" style="background-color:#DE741C;"
                   data-res-assign="${o.id}">Xếp bàn</button>
           <button class="btn btn-sm btn-outline-danger text-nowrap py-0" data-res-cancel="${o.id}">Hủy</button>
         </div>

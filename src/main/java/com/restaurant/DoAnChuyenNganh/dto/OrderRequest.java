@@ -18,6 +18,8 @@ public class OrderRequest {
     private String deliveryAddress;
     private String note;
     private LocalDateTime reservationTime;
+    private String voucherCode;
+    private String paymentMethod;
     
     private List<ItemRequest> items;
 

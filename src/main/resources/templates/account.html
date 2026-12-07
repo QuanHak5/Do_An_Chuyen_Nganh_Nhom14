@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tài khoản của tôi — Ví, Voucher &amp; Sự kiện | Bếp &amp; Bàn</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="customer-orders-page">
+  <nav class="navbar navbar-dark app-navbar">
+    <div class="container">
+      <a class="navbar-brand text-decoration-none" href="/">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Bếp &amp; Bàn</span>
+      </a>
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <a href="/" class="link-light small text-decoration-none">Thực đơn</a>
+        <a href="/customer-orders" class="link-light small text-decoration-none">Đơn của tôi</a>
+        <a href="/account" class="link-light small text-decoration-none fw-bold text-warning">Tài khoản &amp; Voucher</a>
+        <button class="btn btn-outline-light btn-sm" id="logoutBtn">
+          <i class="bi bi-box-arrow-right me-1"></i>Đăng xuất
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container py-4 py-lg-5">
+    <div id="accountAlert" class="alert d-none mb-3" role="alert"></div>
+
+    <div class="account-shell">
+      <!-- SIDEBAR TRÁI -->
+      <aside class="account-sidebar">
+        <div class="account-user-card">
+          <div class="account-avatar" id="sidebarAvatar">KH</div>
+          <div class="min-w-0">
+            <div class="fw-bold text-truncate" id="sidebarFullName">Đang tải...</div>
+            <div class="small text-muted text-truncate" id="sidebarUsername">@username</div>
+            <div class="text-muted text-truncate" style="font-size:0.74rem;" id="sidebarContact"></div>
+          </div>
+        </div>
+
+        <div class="account-stats-row">
+          <div class="account-stat-pill">
+            <div class="account-stat-val"><i class="bi bi-coin me-1"></i><span id="sidebarPoints">0</span></div>
+            <div class="account-stat-lbl">Xu Bếp &amp; Bàn</div>
+          </div>
+          <div class="account-stat-pill">
+            <div class="account-stat-val"><i class="bi bi-fire me-1"></i><span id="sidebarStreak">0</span> ngày</div>
+            <div class="account-stat-lbl">Chuỗi điểm danh</div>
+          </div>
+        </div>
+
+        <nav class="account-nav" id="accountNav">
+          <button type="button" class="account-nav-btn is-active" data-tab="profile">
+            <i class="bi bi-person-vcard"></i><span>Hồ sơ &amp; Địa chỉ</span>
+          </button>
+          <button type="button" class="account-nav-btn" data-tab="security">
+            <i class="bi bi-shield-lock"></i><span>Đổi mật khẩu</span>
+          </button>
+          <button type="button" class="account-nav-btn" data-tab="wallets">
+            <i class="bi bi-wallet2"></i><span>Ví MoMo &amp; Ngân hàng</span>
+          </button>
+          <button type="button" class="account-nav-btn" data-tab="vouchers">
+            <i class="bi bi-ticket-perforated"></i><span>Kho Voucher</span>
+            <span class="badge text-bg-warning ms-auto" id="navVoucherCount">0</span>
+          </button>
+          <button type="button" class="account-nav-btn" data-tab="checkin">
+            <i class="bi bi-calendar2-check"></i><span>Điểm danh &amp; Săn mã</span>
+          </button>
+          <a href="/customer-orders" class="account-nav-btn">
+            <i class="bi bi-bag-check"></i><span>Đơn hàng của tôi</span>
+          </a>
+        </nav>
+      </aside>
+
+      <!-- NỘI DUNG BÊN PHẢI -->
+      <section>
+        <!-- TAB 1: HỒ SƠ & ĐỊA CHỈ -->
+        <div class="account-panel" id="tab-profile">
+          <div class="account-panel-head">
+            <div>
+              <h2 class="section-title mb-1">Hồ sơ của tôi</h2>
+              <p class="section-subtitle mb-0">Thông tin này tự động điền sẵn khi bạn đặt món giao tận nơi hoặc đặt bàn.</p>
+            </div>
+            <span class="badge text-bg-light border" id="profileRoleBadge">CUSTOMER</span>
+          </div>
+
+          <form id="profileForm" class="row g-3">
+            <div class="col-md-6">
+              <label for="profUsername" class="form-label fw-semibold small">Tên đăng nhập</label>
+              <input type="text" class="form-control" id="profUsername" readonly disabled />
+            </div>
+            <div class="col-md-6">
+              <label for="profFullName" class="form-label fw-semibold small">Họ và tên</label>
+              <input type="text" class="form-control" id="profFullName" placeholder="VD: Nguyễn Văn A" />
+            </div>
+            <div class="col-md-6">
+              <label for="profPhone" class="form-label fw-semibold small">Số điện thoại</label>
+              <input type="tel" class="form-control" id="profPhone" placeholder="VD: 0912345678" />
+            </div>
+            <div class="col-md-6">
+              <label for="profEmail" class="form-label fw-semibold small">Email nhận thông báo</label>
+              <input type="email" class="form-control" id="profEmail" placeholder="example@gmail.com" />
+            </div>
+            <div class="col-12">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <label for="profAddress" class="form-label fw-semibold small mb-0">Địa chỉ giao hàng mặc định &amp; Định vị GPS</label>
+                <div class="d-flex gap-2 flex-wrap">
+                  <button type="button" class="btn btn-sm btn-gps" id="profLocateBtn">
+                    <i class="bi bi-crosshair me-1"></i>Định vị GPS hiện tại
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-primary" id="profToggleMapBtn">
+                    <i class="bi bi-map me-1"></i>Bản đồ ghim vị trí
+                  </button>
+                </div>
+              </div>
+
+              <div class="input-group input-group-sm mb-2">
+                <input type="search" class="form-control" id="profAddrSearch" placeholder="Tìm nhanh tên đường, tòa nhà, khu vực..." autocomplete="off" />
+                <button type="button" class="btn btn-outline-primary" id="profAddrSearchBtn">
+                  <i class="bi bi-search me-1"></i>Tìm
+                </button>
+              </div>
+              <div id="profAddrSuggestions" class="loc-search-results d-none mb-2"></div>
+
+              <input type="text" class="form-control mb-2" id="profAddress" maxlength="255" placeholder="Số nhà, đường, phường/xã, quận/huyện..." />
+              <div id="profLocationStatus" class="location-status mb-2"></div>
+
+              <div id="profMapWrap" class="location-map-wrap d-none mb-2">
+                <div id="profMap" class="modal-map-canvas" style="height:240px;"></div>
+                <div class="location-map-bar">
+                  <span>Kéo ghim đỏ hoặc chạm bản đồ để chỉnh đúng vị trí nhà bạn</span>
+                  <button type="button" class="btn-clear-gps" id="profClearGpsBtn">Bỏ ghim GPS</button>
+                </div>
+              </div>
+            </div>
+            <div class="col-12">
+              <label for="profLocationNote" class="form-label fw-semibold small">Ghi chú định vị mặc định (tuỳ chọn)</label>
+              <input type="text" class="form-control" id="profLocationNote" maxlength="200" placeholder="VD: Hẻm 15, nhà cổng xanh, gọi khi tới sảnh..." />
+            </div>
+            <div class="col-12 pt-2">
+              <button type="submit" class="btn btn-primary px-4" id="saveProfileBtn">
+                <i class="bi bi-check2-circle me-1"></i>Lưu thông tin tài khoản
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- TAB 2: ĐỔI MẬT KHẨU -->
+        <div class="account-panel d-none" id="tab-security">
+          <div class="account-panel-head">
+            <div>
+              <h2 class="section-title mb-1">Bảo mật &amp; Đổi mật khẩu</h2>
+              <p class="section-subtitle mb-0">Để bảo vệ tài khoản, hãy dùng mật khẩu mạnh từ 6 ký tự trở lên.</p>
+            </div>
+          </div>
+
+          <form id="passwordForm" class="row g-3" style="max-width: 520px;">
+            <div class="col-12">
+              <label for="currentPassword" class="form-label fw-semibold small">Mật khẩu hiện tại</label>
+              <div class="password-field-wrap">
+                <input type="password" class="form-control pe-5" id="currentPassword" required />
+                <button type="button" class="password-toggle-btn" data-toggle-pw="currentPassword" aria-label="Hiện/ẩn mật khẩu">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
+            </div>
+            <div class="col-12">
+              <label for="newPassword" class="form-label fw-semibold small">Mật khẩu mới</label>
+              <div class="password-field-wrap">
+                <input type="password" class="form-control pe-5" id="newPassword" minlength="6" required />
+                <button type="button" class="password-toggle-btn" data-toggle-pw="newPassword" aria-label="Hiện/ẩn mật khẩu">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
+            </div>
+            <div class="col-12">
+              <label for="confirmNewPassword" class="form-label fw-semibold small">Xác nhận mật khẩu mới</label>
+              <div class="password-field-wrap">
+                <input type="password" class="form-control pe-5" id="confirmNewPassword" minlength="6" required />
+                <button type="button" class="password-toggle-btn" data-toggle-pw="confirmNewPassword" aria-label="Hiện/ẩn mật khẩu">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
+            </div>
+            <div class="col-12 pt-2">
+              <button type="submit" class="btn btn-primary px-4" id="savePasswordBtn">
+                <i class="bi bi-key me-1"></i>Cập nhật mật khẩu
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- TAB 3: VÍ MOMO & NGÂN HÀNG LIÊN KẾT -->
+        <div class="account-panel d-none" id="tab-wallets">
+          <div class="account-panel-head">
+            <div>
+              <h2 class="section-title mb-1">Ngân hàng &amp; Ví điện tử</h2>
+              <p class="section-subtitle mb-0">Liên kết Ví MoMo, ZaloPay hoặc Tài khoản ngân hàng để thanh toán nhanh trong 1 chạm.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm px-3" id="openLinkWalletBtn">
+              <i class="bi bi-plus-lg me-1"></i>Liên kết Ví / Ngân hàng
+            </button>
+          </div>
+
+          <div class="wallet-grid" id="walletList">
+            <div class="text-muted small">Đang tải danh sách liên kết...</div>
+          </div>
+        </div>
+
+        <!-- TAB 4: KHO VOUCHER -->
+        <div class="account-panel d-none" id="tab-vouchers">
+          <div class="account-panel-head">
+            <div>
+              <h2 class="section-title mb-1">Kho Voucher của tôi</h2>
+              <p class="section-subtitle mb-0">Lưu mã ưu đãi hoặc áp dụng trực tiếp khi thanh toán giỏ hàng.</p>
+            </div>
+            <div class="d-flex gap-2">
+              <input type="text" class="form-control form-control-sm text-uppercase" id="claimCodeInput" placeholder="Nhập mã (VD: CHAOBANMOI)" style="width: 210px;" />
+              <button type="button" class="btn btn-primary btn-sm" id="claimCodeBtn">Lưu mã</button>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mb-3" id="voucherFilterTabs">
+            <button type="button" class="category-tab category-tab--active" data-vfilter="UNUSED">Còn hiệu lực</button>
+            <button type="button" class="category-tab" data-vfilter="USED">Đã sử dụng</button>
+            <button type="button" class="category-tab" data-vfilter="ALL">Tất cả</button>
+          </div>
+
+          <div class="voucher-grid" id="myVoucherList">
+            <div class="text-muted small">Đang tải kho voucher...</div>
+          </div>
+        </div>
+
+        <!-- TAB 5: SỰ KIỆN ĐIỂM DANH & SĂN VOUCHER -->
+        <div class="account-panel d-none" id="tab-checkin">
+          <div class="account-panel-head">
+            <div>
+              <h2 class="section-title mb-1">Sự kiện Điểm danh &amp; Săn Voucher</h2>
+              <p class="section-subtitle mb-0">Đăng nhập điểm danh hằng ngày để tích Xu Bếp &amp; Bàn và mở khóa Voucher giảm giá độc quyền.</p>
+            </div>
+          </div>
+
+          <div class="checkin-hero mb-4">
+            <div>
+              <div class="small text-uppercase fw-bold opacity-75">Chuỗi điểm danh 7 ngày</div>
+              <h3 class="h4 fw-bold mb-1">Bạn đang có <span id="heroPointsVal">0</span> Xu · Chuỗi <span id="heroStreakVal">0</span> ngày</h3>
+              <p class="small mb-0 opacity-90">Mốc Ngày 1 (Voucher 10K), Ngày 3 (Giảm 20%), Ngày 5 (Freeship 15K), Ngày 7 (Siêu Voucher 50K).</p>
+            </div>
+            <button type="button" class="btn btn-light fw-bold px-4 py-2" id="dailyCheckInBtn">
+              <i class="bi bi-calendar-check me-1"></i>Điểm danh nhận quà
+            </button>
+          </div>
+
+          <div class="checkin-days-grid mb-4" id="checkInDaysGrid"></div>
+
+          <div class="p-3 rounded-3 border bg-light d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+            <div>
+              <div class="fw-bold"><i class="bi bi-gem text-warning me-1"></i>Đổi Xu lấy Voucher VIP 50.000đ</div>
+              <div class="small text-muted">Dùng <strong>100 Xu</strong> để đổi ngay mã <span class="voucher-code-pill">VIP50K</span> (giảm 50.000đ cho đơn từ 180.000đ).</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm px-3" id="redeemVipBtn">
+              <i class="bi bi-arrow-repeat me-1"></i>Đổi 100 Xu
+            </button>
+          </div>
+
+          <h5 class="fw-bold mb-3"><i class="bi bi-stars text-warning me-1"></i>Săn Voucher Sự kiện đang diễn ra</h5>
+          <div class="voucher-grid" id="eventVoucherList"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- MODAL LIÊN KẾT VÍ MOMO / NGÂN HÀNG -->
+  <div class="modal fade" id="linkWalletModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header modal-header--brand">
+          <h5 class="modal-title fw-bold"><i class="bi bi-wallet2 me-2"></i>Liên kết Ví / Ngân hàng</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <form id="linkWalletForm" class="d-flex flex-column gap-3">
+            <div>
+              <label class="form-label fw-semibold small">Loại phương thức</label>
+              <div class="btn-group w-100" role="group">
+                <input type="radio" class="btn-check" name="walletType" id="wtMomo" value="MOMO" checked />
+                <label class="btn btn-outline-primary btn-sm" for="wtMomo">Ví MoMo</label>
+                <input type="radio" class="btn-check" name="walletType" id="wtBank" value="BANK" />
+                <label class="btn btn-outline-primary btn-sm" for="wtBank">Ngân hàng</label>
+                <input type="radio" class="btn-check" name="walletType" id="wtZalo" value="ZALOPAY" />
+                <label class="btn btn-outline-primary btn-sm" for="wtZalo">ZaloPay</label>
+              </div>
+            </div>
+
+            <div id="bankSelectGroup" class="d-none">
+              <label for="walletBankSelect" class="form-label fw-semibold small">Chọn ngân hàng</label>
+              <select class="form-select" id="walletBankSelect">
+                <option value="Vietcombank">Vietcombank (VCB)</option>
+                <option value="MB Bank">MB Bank (Quân Đội)</option>
+                <option value="Techcombank">Techcombank (TCB)</option>
+                <option value="BIDV">BIDV</option>
+                <option value="VietinBank">VietinBank</option>
+                <option value="ACB">ACB</option>
+                <option value="TPBank">TPBank</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="walletHolderName" class="form-label fw-semibold small">Tên chủ tài khoản / chủ ví</label>
+              <input type="text" class="form-control" id="walletHolderName" placeholder="VD: NGUYEN VAN A" required />
+            </div>
+
+            <div>
+              <label for="walletNumber" class="form-label fw-semibold small" id="walletNumberLabel">Số điện thoại Ví MoMo</label>
+              <input type="text" class="form-control" id="walletNumber" placeholder="VD: 0912345678" minlength="6" required />
+            </div>
+
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="walletSetDefault" checked />
+              <label class="form-check-label small" for="walletSetDefault">Đặt làm phương thức thanh toán mặc định</label>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100 py-2" id="submitWalletBtn">
+              <i class="bi bi-shield-check me-1"></i>Xác nhận liên kết
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/account.js"></script>
+</body>
+</html>

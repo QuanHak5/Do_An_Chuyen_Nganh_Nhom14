@@ -1,9 +1,15 @@
 package com.restaurant.DoAnChuyenNganh.controller;
 
+import com.restaurant.DoAnChuyenNganh.config.SecurityUtils;
 import com.restaurant.DoAnChuyenNganh.config.VNPayConfig;
+import com.restaurant.DoAnChuyenNganh.entity.Account;
 import com.restaurant.DoAnChuyenNganh.entity.Order;
+import com.restaurant.DoAnChuyenNganh.entity.PaymentMethod;
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatus;
+import com.restaurant.DoAnChuyenNganh.repository.AccountRepository;
 import com.restaurant.DoAnChuyenNganh.repository.OrderRepository;
+import com.restaurant.DoAnChuyenNganh.repository.PaymentMethodRepository;
+import com.restaurant.DoAnChuyenNganh.service.OrderService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +29,15 @@ public class PaymentController {
 
     @Autowired
     private OrderRepository orderRepository;
+
+    @Autowired
+    private AccountRepository accountRepository;
+
+    @Autowired
+    private PaymentMethodRepository paymentMethodRepository;
+
+    @Autowired
+    private OrderService orderService;
 
     @GetMapping("/create_url")
     public ResponseEntity<?> createPaymentUrl(@RequestParam Integer orderId, HttpServletRequest request) {
@@ -103,5 +118,33 @@ public class PaymentController {
         }
 
         response.sendRedirect("/?paymentStatus=" + status + "&orderId=" + txnRef);
+    }
+
+    @PostMapping("/wallet_pay")
+    public ResponseEntity<?> payWithLinkedWallet(@RequestParam Integer orderId, @RequestParam Integer walletId) {
+        try {
+            String username = SecurityUtils.getCurrentUsername();
+            Account account = accountRepository.findByUsername(username);
+            if (account == null) {
+                return ResponseEntity.badRequest().body("Không xác định được tài khoản.");
+            }
+            Order order = orderRepository.findById(orderId)
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng #" + orderId));
+            if (order.getCustomer() != null && !order.getCustomer().getId().equals(account.getId())) {
+                return ResponseEntity.badRequest().body("Bạn không có quyền thanh toán đơn hàng này.");
+            }
+            if (order.getStatus() == OrderStatus.PAID) {
+                return ResponseEntity.badRequest().body("Đơn hàng #" + orderId + " đã được thanh toán.");
+            }
+            PaymentMethod wallet = paymentMethodRepository.findByIdAndAccountId(walletId, account.getId())
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy ví/ngân hàng liên kết."));
+
+            order.setPaymentMethod(wallet.getMethodType() + " · " + wallet.getProviderName() + " (" + wallet.getMaskedNumber() + ")");
+            order.setStatus(OrderStatus.PAID);
+            Order saved = orderService.updateOrder(order);
+            return ResponseEntity.ok(saved);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 }
