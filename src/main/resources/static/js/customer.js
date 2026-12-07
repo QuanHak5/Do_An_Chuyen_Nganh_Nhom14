@@ -81,8 +81,15 @@ async function loadMenu() {
     fetch(`${CONFIG.API_BASE_URL}/categories`),
     fetch(`${CONFIG.API_BASE_URL}/products`),
   ]);
-  state.categories = await readBody(categoriesRes);
-  const allProducts = await readBody(productsRes);
+  if (!categoriesRes.ok || !productsRes.ok) throw new Error("Không tải được thực đơn.");
+  const [categories, allProducts] = await Promise.all([
+    readBody(categoriesRes),
+    readBody(productsRes),
+  ]);
+  if (!Array.isArray(categories) || !Array.isArray(allProducts)) {
+    throw new Error("Dữ liệu thực đơn không hợp lệ.");
+  }
+  state.categories = categories;
   // Khách chỉ nên thấy món đang bán
   state.products = allProducts.filter((p) => p.status === "AVAILABLE");
 }
@@ -95,15 +102,15 @@ function renderAuthArea() {
   if (isLoggedIn() && !isTokenExpired()) {
     const user = getCurrentUser();
     container.innerHTML = `
-      <span class="text-light small me-2">Xin chào, ${escapeHtml(user.username)}</span>
-      <a href="/customer-orders" class="btn btn-warning btn-sm me-2 fw-bold">Đơn của tôi</a>
-      <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
+      <span class="home-auth-name" title="${escapeHtml(user.username)}">Chào, ${escapeHtml(user.username)}</span>
+      <a href="/customer-orders" class="btn home-btn home-btn-primary">Đơn của tôi</a>
+      <button class="btn home-btn home-btn-outline" id="logoutBtn">Đăng xuất</button>
     `;
     document.getElementById("logoutBtn").addEventListener("click", logout);
   } else {
     container.innerHTML = `
-      <a href="/login" class="btn btn-outline-light btn-sm me-2">Đăng nhập</a>
-      <a href="/register" class="btn btn-light btn-sm">Đăng ký</a>
+      <a href="/login" class="btn home-btn home-btn-outline">Đăng nhập</a>
+      <a href="/register" class="btn home-btn home-btn-primary">Đăng ký</a>
     `;
   }
 }
@@ -120,6 +127,7 @@ function renderCategoryTabs() {
       (cat) => `
       <button type="button"
         class="category-tab ${state.selectedCategoryId === cat.id ? "category-tab--active" : ""}"
+        aria-pressed="${state.selectedCategoryId === cat.id}"
         data-category-id="${cat.id}">
         ${escapeHtml(cat.name)}
       </button>`
@@ -132,6 +140,7 @@ function renderCategoryTabs() {
       state.selectedCategoryId = raw === "ALL" ? "ALL" : Number(raw);
       renderCategoryTabs();
       renderProductGrid();
+      container.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
     });
   });
 }
@@ -144,40 +153,78 @@ function renderProductGrid() {
       : state.products.filter((p) => p.category && p.category.id === state.selectedCategoryId);
 
   if (filtered.length === 0) {
-    container.innerHTML = `<p class="text-muted">Chưa có món nào trong danh mục này.</p>`;
+    container.innerHTML = `<p class="home-menu-state" role="status">Chưa có món nào trong danh mục này.</p>`;
     return;
   }
 
   container.innerHTML = filtered
     .map((p) => {
       const inCart = state.cart.find((i) => i.productId === p.id);
-      const imageBlock = p.imageUrl
-        ? `<img src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.name)}" class="menu-item-img" onerror="this.style.display='none'" />`
-        : `<div class="menu-item-img menu-item-img--placeholder">${escapeHtml(p.name.charAt(0))}</div>`;
+      const initials = escapeHtml(p.name.trim().charAt(0).toLocaleUpperCase("vi-VN"));
+      const image = p.imageUrl
+        ? `<img src="${escapeHtml(p.imageUrl)}" alt="" loading="lazy" decoding="async" class="menu-item-img" />`
+        : "";
       return `
-      <div class="menu-item-card">
-        ${imageBlock}
-        <div class="menu-item-body">
-          <span class="menu-item-name">${escapeHtml(p.name)}</span>
-          <span class="menu-item-category">${escapeHtml(p.category?.name ?? "")}</span>
-          <div class="d-flex justify-content-between align-items-center mt-2">
-            <span class="menu-item-price">${formatMoney(p.price)}</span>
-            <button type="button" class="btn btn-sm add-to-cart-btn" data-product-id="${p.id}">
-              ${inCart ? `Đã thêm (${inCart.quantity})` : "Thêm vào giỏ"}
-            </button>
-          </div>
+      <article class="menu-item-card">
+        <div class="menu-item-media" aria-hidden="true">
+          <div class="menu-item-img menu-item-img--placeholder">${initials}</div>
+          ${image}
         </div>
-      </div>`;
+        <div class="menu-item-body">
+          ${p.category?.name ? `<span class="menu-item-category">${escapeHtml(p.category.name)}</span>` : ""}
+          <h3 class="menu-item-name">${escapeHtml(p.name)}</h3>
+          <span class="menu-item-price">${formatMoney(p.price)}</span>
+          <button type="button" class="btn home-btn home-btn-outline add-to-cart-btn" data-product-id="${p.id}"
+            aria-label="Thêm ${escapeHtml(p.name)} vào giỏ${inCart ? `, đã có ${inCart.quantity}` : ""}">
+            ${inCart ? `Thêm vào giỏ (${inCart.quantity})` : "Thêm vào giỏ"}
+          </button>
+        </div>
+      </article>`;
     })
     .join("");
+
+  container.querySelectorAll("img.menu-item-img").forEach((img) => {
+    img.addEventListener("error", () => { img.hidden = true; }, { once: true });
+    if (img.complete && img.naturalWidth === 0) img.hidden = true;
+  });
 
   container.querySelectorAll(".add-to-cart-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const productId = Number(btn.dataset.productId);
       const product = state.products.find((p) => p.id === productId);
       addToCart(product);
+      const currentButton = container.querySelector(`.add-to-cart-btn[data-product-id="${productId}"]`);
+      currentButton?.focus({ preventScroll: true });
     });
   });
+}
+
+async function renderMenu() {
+  const grid = document.getElementById("productGrid");
+  grid.setAttribute("aria-busy", "true");
+  grid.innerHTML = '<p class="home-menu-state" role="status">Đang tải thực đơn…</p>';
+  try {
+    await loadMenu();
+    renderCategoryTabs();
+    renderProductGrid();
+    if (reservationModal) {
+      renderResCategoryFilter();
+      renderResProducts();
+    }
+  } catch (err) {
+    console.error("Không tải được thực đơn:", err);
+    grid.innerHTML = `
+      <div class="home-menu-state" role="alert">
+        <p class="mb-0">Chưa tải được thực đơn. Vui lòng thử lại.</p>
+        <button type="button" class="btn home-btn home-btn-outline">Tải lại thực đơn</button>
+      </div>`;
+    grid.querySelector("button").addEventListener("click", () => {
+      document.getElementById("menuTitle").focus({ preventScroll: true });
+      renderMenu();
+    });
+  } finally {
+    grid.setAttribute("aria-busy", "false");
+  }
 }
 
 // ========================================
@@ -194,6 +241,8 @@ function addToCart(product) {
   renderProductGrid();
   renderCartBadge();
   renderCartDrawer();
+  document.getElementById("cartStatus").textContent =
+    `Đã thêm ${product.name} vào giỏ. Số lượng: ${existing ? existing.quantity : 1}.`;
 }
 
 function changeQuantity(productId, delta) {
@@ -204,7 +253,7 @@ function changeQuantity(productId, delta) {
     state.cart = state.cart.filter((i) => i.productId !== productId);
   }
   saveCartToStorage();
-  renderProductGrid();
+  if (state.products.length > 0) renderProductGrid();
   renderCartBadge();
   renderCartDrawer();
 }
@@ -223,7 +272,7 @@ function renderCartDrawer() {
   const list = document.getElementById("cartDrawerList");
 
   if (state.cart.length === 0) {
-    list.innerHTML = `<p class="text-muted">Giỏ hàng trống. Hãy chọn vài món ngon nhé!</p>`;
+    list.innerHTML = `<p class="home-drawer-empty">Giỏ hàng đang trống. Hãy chọn món từ thực đơn.</p>`;
   } else {
     list.innerHTML = state.cart
       .map(
@@ -231,9 +280,9 @@ function renderCartDrawer() {
         <div class="cart-line">
           <span class="cart-line-name">${escapeHtml(item.name)}</span>
           <div class="cart-line-qty">
-            <button type="button" class="qty-btn" data-action="dec" data-product-id="${item.productId}">−</button>
-            <span>${item.quantity}</span>
-            <button type="button" class="qty-btn" data-action="inc" data-product-id="${item.productId}">+</button>
+            <button type="button" class="qty-btn" data-action="dec" data-product-id="${item.productId}" aria-label="Giảm số lượng ${escapeHtml(item.name)}">−</button>
+            <span aria-live="polite">${item.quantity}</span>
+            <button type="button" class="qty-btn" data-action="inc" data-product-id="${item.productId}" aria-label="Tăng số lượng ${escapeHtml(item.name)}">+</button>
           </div>
           <span class="cart-line-price">${formatMoney(item.price * item.quantity)}</span>
         </div>`
@@ -245,6 +294,10 @@ function renderCartDrawer() {
         const productId = Number(btn.dataset.productId);
         const delta = btn.dataset.action === "inc" ? 1 : -1;
         changeQuantity(productId, delta);
+        const matchingButton = list.querySelector(`[data-product-id="${productId}"][data-action="${btn.dataset.action}"]`);
+        const nextFocus = matchingButton || list.querySelector(".qty-btn") ||
+          document.querySelector('#cartDrawer [data-bs-dismiss="offcanvas"]');
+        nextFocus.focus({ preventScroll: true });
       });
     });
   }
@@ -312,7 +365,7 @@ async function submitOrder() {
 
     state.cart = [];
     saveCartToStorage();
-    renderProductGrid();
+    if (state.products.length > 0) renderProductGrid();
     renderCartBadge();
     renderCartDrawer();
     cartOffcanvas.hide();
@@ -373,8 +426,8 @@ function showVNPayResultIfAny() {
   const banner = document.getElementById("paymentResultBanner");
   banner.innerHTML = `
     <div class="alert ${alertClass} d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <span>${text}</span>
-      <a href="/chat?orderId=${orderId}" target="_blank" class="btn btn-sm btn-outline-dark">
+      <span>${escapeHtml(text)}</span>
+      <a href="/chat?orderId=${encodeURIComponent(orderId ?? "")}" target="_blank" rel="noopener" class="btn home-btn home-btn-outline">
         Chat với nhà hàng
       </a>
     </div>
@@ -426,6 +479,12 @@ function initReservationModal() {
   }
 
   openBtn.addEventListener("click", openReservationModal);
+  document.querySelectorAll("[data-reservation-link]").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      openReservationModal(event);
+    });
+  });
   document.getElementById("resSubmitBtn").addEventListener("click", submitReservation);
 
   document.getElementById("resCategoryFilter").addEventListener("change", (e) => {
@@ -442,11 +501,17 @@ function initReservationModal() {
       const btn = e.target.closest("[data-res-action]");
       if (!btn) return;
       changeResQuantity(Number(btn.dataset.productId), btn.dataset.resAction === "inc" ? 1 : -1);
+      const buttons = document.getElementById(id);
+      const item = `[data-product-id="${btn.dataset.productId}"]`;
+      const nextFocus = buttons.querySelector(`${item}[data-res-action="${btn.dataset.resAction}"]`) ||
+        buttons.querySelector(item) || document.querySelector(`#resProductList ${item}`) ||
+        document.getElementById("resProductSearch");
+      nextFocus.focus({ preventScroll: true });
     });
   });
 }
 
-function openReservationModal() {
+function openReservationModal(event) {
   // Bắt đăng nhập ngay từ lúc mở form để khách không điền xong mới bị đá đi
   if (!isLoggedIn() || isTokenExpired()) {
     if (confirm("Bạn cần đăng nhập để đặt bàn. Chuyển sang trang đăng nhập ngay?")) {
@@ -472,14 +537,25 @@ function openReservationModal() {
   timeInput.min = toDatetimeLocalValue(now);
   timeInput.value = "";
 
-  document.getElementById("resCategoryFilter").innerHTML =
-    `<option value="ALL">Tất cả danh mục</option>` +
-    state.categories.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
-
+  renderResCategoryFilter();
   renderResProducts();
   renderResCart();
   const modal = getReservationModal();
-  if (modal) modal.show();
+  if (modal) {
+    const trigger = event.currentTarget;
+    document.getElementById("reservationModal").addEventListener("hidden.bs.modal", () => {
+      trigger.focus({ preventScroll: true });
+    }, { once: true });
+    modal.show(trigger);
+  }
+}
+
+function renderResCategoryFilter() {
+  const select = document.getElementById("resCategoryFilter");
+  select.innerHTML =
+    `<option value="ALL">Tất cả danh mục</option>` +
+    state.categories.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+  select.value = resFilter.categoryId;
 }
 
 function renderResProducts() {
@@ -491,7 +567,7 @@ function renderResProducts() {
   });
 
   if (products.length === 0) {
-    container.innerHTML = `<p class="text-muted small p-3 mb-0">Không có món phù hợp.</p>`;
+    container.innerHTML = `<p class="home-help p-3 mb-0" role="status">Không có món phù hợp.</p>`;
     return;
   }
 
@@ -499,16 +575,16 @@ function renderResProducts() {
     .map((p) => {
       const qty = resCart.find((i) => i.productId === p.id)?.quantity || 0;
       return `
-      <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
-        <div class="me-2">
-          <div class="fw-semibold small">${escapeHtml(p.name)}</div>
-          <div class="text-danger small">${formatMoney(p.price)}</div>
+      <div class="home-res-row">
+        <div>
+          <div class="home-res-row-name">${escapeHtml(p.name)}</div>
+          <div class="home-res-row-price">${formatMoney(p.price)}</div>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="home-res-qty">
           ${qty > 0 ? `
-            <button type="button" class="qty-btn" data-res-action="dec" data-product-id="${p.id}">−</button>
-            <span style="min-width:20px;text-align:center;">${qty}</span>` : ""}
-          <button type="button" class="qty-btn" data-res-action="inc" data-product-id="${p.id}">+</button>
+            <button type="button" class="qty-btn" data-res-action="dec" data-product-id="${p.id}" aria-label="Giảm số lượng ${escapeHtml(p.name)}">−</button>
+            <span>${qty}</span>` : ""}
+          <button type="button" class="qty-btn" data-res-action="inc" data-product-id="${p.id}" aria-label="Tăng số lượng ${escapeHtml(p.name)}">+</button>
         </div>
       </div>`;
     })
@@ -536,7 +612,7 @@ function renderResCart() {
   const totalEl = document.getElementById("resCartTotal");
 
   if (resCart.length === 0) {
-    list.innerHTML = `<p class="text-muted small mb-0">Chưa chọn món nào - bạn có thể gọi món khi đến nhà hàng.</p>`;
+    list.innerHTML = `<p class="home-help mb-0">Bạn có thể gọi món khi đến nhà hàng.</p>`;
     totalEl.textContent = formatMoney(0);
     return;
   }
@@ -544,13 +620,15 @@ function renderResCart() {
   list.innerHTML = resCart
     .map(
       (item) => `
-      <div class="d-flex justify-content-between align-items-center small py-1">
-        <span class="fw-semibold">${escapeHtml(item.name)}</span>
-        <div class="d-flex align-items-center gap-2">
-          <button type="button" class="qty-btn" data-res-action="dec" data-product-id="${item.productId}">−</button>
+      <div class="home-res-row">
+        <div>
+          <div class="home-res-row-name">${escapeHtml(item.name)}</div>
+          <div class="home-res-row-price">${formatMoney(item.price * item.quantity)}</div>
+        </div>
+        <div class="home-res-qty">
+          <button type="button" class="qty-btn" data-res-action="dec" data-product-id="${item.productId}" aria-label="Giảm số lượng ${escapeHtml(item.name)}">−</button>
           <span>${item.quantity}</span>
-          <button type="button" class="qty-btn" data-res-action="inc" data-product-id="${item.productId}">+</button>
-          <span style="min-width:90px;text-align:right;">${formatMoney(item.price * item.quantity)}</span>
+          <button type="button" class="qty-btn" data-res-action="inc" data-product-id="${item.productId}" aria-label="Tăng số lượng ${escapeHtml(item.name)}">+</button>
         </div>
       </div>`
     )
@@ -613,9 +691,10 @@ async function submitReservation() {
     document.getElementById("paymentResultBanner").innerHTML = `
       <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span>Đã gửi yêu cầu đặt bàn #${body.id} lúc ${when}. Nhà hàng sẽ liên hệ xác nhận qua số ${escapeHtml(customerPhone)}.</span>
-        <a href="/customer-orders" class="btn btn-sm btn-outline-dark">Xem đơn của tôi</a>
+        <a href="/customer-orders" class="btn home-btn home-btn-outline">Xem đơn của tôi</a>
       </div>`;
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.querySelector(".home-content").scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
   } catch (err) {
     alert("Lỗi kết nối: " + err.message);
   } finally {
@@ -627,7 +706,7 @@ async function submitReservation() {
 // ========================================
 // KHỞI ĐỘNG TRANG (không bắt buộc đăng nhập - khách xem menu tự do)
 // ========================================
-(async function init() {
+(function init() {
   loadCartFromStorage();
   renderAuthArea();
   showVNPayResultIfAny();
@@ -641,20 +720,10 @@ async function submitReservation() {
   if (savedInfo.deliveryAddress) document.getElementById("checkoutAddress").value = savedInfo.deliveryAddress;
 
   document.getElementById("checkoutSubmitBtn").addEventListener("click", submitOrder);
-
-  try {
-    await loadMenu();
-    renderCategoryTabs();
-    renderProductGrid();
-    renderCartBadge();
-    renderCartDrawer();
-  } catch (err) {
-    document.getElementById("productGrid").innerHTML =
-      `<div class="alert alert-danger">Không tải được menu: ${err.message}</div>`;
-  }
-
-  // Đặt bàn khởi tạo SAU khi tải menu và được bọc try/catch:
-  // dù lỗi gì ở phần đặt bàn cũng không được làm hỏng danh sách món ăn.
+  renderCartBadge();
+  renderCartDrawer();
+  // Giỏ hàng đã lưu vẫn dùng được khi thực đơn tải chậm hoặc gặp lỗi.
+  renderMenu();
   try {
     initReservationModal();
   } catch (err) {
