@@ -42,6 +42,8 @@ function escapeHtml(str) {
 // Tải danh sách đơn hàng có phân trang
 async function loadOrders(page = 0) {
     const tbody = document.getElementById("ordersTableBody");
+    const search = document.getElementById("searchInput");
+    search.disabled = true;
     tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Đang tải dữ liệu...</td></tr>`;
 
     try {
@@ -57,19 +59,29 @@ async function loadOrders(page = 0) {
         totalPages = pageData.totalPages;
         currentOrders = pageData.content; // Lưu lại để dùng cho Modal
 
-        renderTable(currentOrders);
+        renderFilteredOrders();
         renderPagination();
+        search.disabled = false;
     } catch (err) {
         tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Lỗi kết nối: ${err.message}</td></tr>`;
     }
 }
 
+function renderFilteredOrders() {
+    const keyword = document.getElementById("searchInput").value.trim().toLocaleLowerCase("vi-VN");
+    const matches = currentOrders.filter(order =>
+        [order.id, order.customerName, order.diningTable?.name].some(value =>
+            String(value ?? "").toLocaleLowerCase("vi-VN").includes(keyword)));
+    renderTable(matches, keyword);
+}
+
 // Render dữ liệu ra bảng
-function renderTable(orders) {
+function renderTable(orders, keyword = "") {
     const tbody = document.getElementById("ordersTableBody");
 
     if (!orders || orders.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Chưa có đơn hàng nào.</td></tr>`;
+        const message = keyword ? "Trang này không có đơn phù hợp." : "Chưa có đơn hàng nào.";
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">${message}</td></tr>`;
         return;
     }
 
@@ -212,6 +224,7 @@ function renderPagination() {
     document.getElementById("currentUserLabel").textContent = `${currentUser.username} (${currentUser.role})`;
     document.getElementById("logoutBtn").addEventListener("click", logout);
     document.getElementById("refreshBtn").addEventListener("click", () => loadOrders(currentPage));
+    document.getElementById("searchInput").addEventListener("input", renderFilteredOrders);
 
     await loadOrders(0);
 })();

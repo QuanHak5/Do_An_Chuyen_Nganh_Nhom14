@@ -19,12 +19,12 @@
   </nav>
 
   <div class="container py-5">
-    <div class="alert alert-info">
-      Đây là trang tạm của <strong>Phase 1</strong> để xác nhận đăng nhập/token hoạt
-      động đúng. Ở các Phase sau, mỗi role sẽ được điều hướng thẳng tới trang chức
-      năng thật của mình (<code>pos.html</code>, <code>index.html</code>,
-      <code>driver.html</code>) thay vì trang này.
-    </div>
+    <nav id="adminDashboardLinks" class="mb-3" aria-label="Quản trị" hidden>
+      <a class="btn btn-outline-primary" href="/pos">POS</a>
+      <a class="btn btn-outline-primary" href="/admin/orders">Đơn hàng</a>
+      <a class="btn btn-outline-primary" href="/admin/employees">Tài khoản</a>
+      <a class="btn btn-outline-primary" href="/menu">Thực đơn</a>
+    </nav>
 
     <div class="card">
       <div class="card-body">
@@ -46,31 +46,37 @@
   <script src="/js/auth.js"></script>
   <script>
     // Bảo vệ trang: chưa đăng nhập hoặc token hết hạn -> tự đá về login.html
-    const currentUser = requireAuth();
-
-    document.getElementById("username").textContent = currentUser.username;
-    document.getElementById("fullNameOrUsername").textContent = currentUser.username;
-    document.getElementById("role").textContent = currentUser.role;
-    document.getElementById("expiresAt").textContent = currentUser.expiresAt
-      ? new Date(currentUser.expiresAt).toLocaleString("vi-VN")
-      : "Không rõ";
-
-    document.getElementById("logoutBtn").addEventListener("click", logout);
-
-    // Demo nhỏ để chứng minh apiFetch() tự gắn Bearer token và tự đá về login
-    // khi bị 401/403 - dùng làm khuôn mẫu cho mọi lệnh gọi API ở Phase 2 trở đi.
-    document.getElementById("testApiBtn").addEventListener("click", async () => {
-      const resultBox = document.getElementById("apiResult");
-      resultBox.classList.remove("d-none");
-      resultBox.textContent = "Đang gọi API...";
-      try {
-        const response = await apiFetch("/accounts", { method: "GET" });
-        const data = await readBody(response);
-        resultBox.textContent = JSON.stringify(data, null, 2);
-      } catch (err) {
-        resultBox.textContent = "Lỗi: " + err.message;
+    (function initDashboard() {
+      const currentUser = requireAuth();
+      if (!currentUser) return;
+      if (currentUser.role === "ADMIN") {
+        document.getElementById("adminDashboardLinks").hidden = false;
       }
-    });
+
+      document.getElementById("username").textContent = currentUser.username;
+      document.getElementById("fullNameOrUsername").textContent = currentUser.username;
+      document.getElementById("role").textContent = currentUser.role;
+      document.getElementById("expiresAt").textContent = currentUser.expiresAt
+        ? new Date(currentUser.expiresAt).toLocaleString("vi-VN")
+        : "Không rõ";
+
+      document.getElementById("logoutBtn").addEventListener("click", logout);
+
+      // Demo nhỏ để chứng minh apiFetch() tự gắn Bearer token và tự đá về login
+      // khi bị 401/403 - dùng làm khuôn mẫu cho mọi lệnh gọi API ở Phase 2 trở đi.
+      document.getElementById("testApiBtn").addEventListener("click", async () => {
+        const resultBox = document.getElementById("apiResult");
+        resultBox.classList.remove("d-none");
+        resultBox.textContent = "Đang gọi API...";
+        try {
+          const response = await apiFetch("/accounts", { method: "GET" });
+          const data = await readBody(response);
+          resultBox.textContent = JSON.stringify(data, null, 2);
+        } catch (err) {
+          resultBox.textContent = "Lỗi: " + err.message;
+        }
+      });
+    })();
   </script>
 </body>
 </html>
