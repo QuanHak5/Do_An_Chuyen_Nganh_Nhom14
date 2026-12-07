@@ -119,15 +119,6 @@ function renderOrderList() {
   });
 }
 
-function parseDeliveryLocation(rawAddress) {
-  if (!rawAddress) return { displayAddress: "Không có địa chỉ", coords: null };
-  const match = rawAddress.match(/\[GPS:\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\]/i);
-  if (!match) return { displayAddress: rawAddress, coords: null };
-  const coords = `${match[1]},${match[2]}`;
-  const displayAddress = rawAddress.replace(match[0], "").trim() || coords;
-  return { displayAddress, coords };
-}
-
 function renderOrderCard(order) {
   const itemsHtml = (order.orderDetails || [])
     .map(
@@ -139,11 +130,8 @@ function renderOrderCard(order) {
     )
     .join("");
 
-  const { displayAddress, coords } = parseDeliveryLocation(order.deliveryAddress);
-  const mapsUrl = coords
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coords)}`
-    : order.deliveryAddress
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayAddress)}`
+  const mapsUrl = order.deliveryAddress
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.deliveryAddress)}`
     : null;
 
   return `
@@ -157,12 +145,8 @@ function renderOrderCard(order) {
       </div>
 
       <div class="driver-card-address mt-2">
-        <div class="d-flex justify-content-between align-items-center gap-2">
-          <div class="fw-semibold">${escapeHtml(order.customerName || "Khách hàng")}</div>
-          ${coords ? `<span class="badge rounded-pill text-bg-success" style="font-size:0.7rem;"><i class="bi bi-geo-alt-fill me-1"></i>Có ghim GPS</span>` : ""}
-        </div>
-        <div class="text-muted small mt-1">${escapeHtml(displayAddress)}</div>
-        ${order.note ? `<div class="small mt-1 fw-medium" style="color:var(--ember-dark);">${escapeHtml(order.note)}</div>` : ""}
+        <div class="fw-semibold">${escapeHtml(order.customerName || "Khách hàng")}</div>
+        <div class="text-muted small">${escapeHtml(order.deliveryAddress || "Không có địa chỉ")}</div>
       </div>
 
       <div class="d-flex gap-2 mt-3">

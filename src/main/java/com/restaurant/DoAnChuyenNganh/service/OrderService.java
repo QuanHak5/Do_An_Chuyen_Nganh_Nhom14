@@ -30,8 +30,6 @@ public class OrderService {
     private AccountRepository accountRepository; 
     @Autowired
     private DiningTableRepository diningTableRepository; 
-    @Autowired
-    private VoucherService voucherService;
 
     // Tiêm công cụ gửi tin nhắn WebSocket
     @Autowired
@@ -79,7 +77,6 @@ public class OrderService {
             order.setCustomerName(request.getCustomerName());
             order.setCustomerPhone(request.getCustomerPhone());
             order.setDeliveryAddress(request.getDeliveryAddress());
-            order.setPaymentMethod(request.getPaymentMethod());
             order.setTotalPrice(0.0);
             order.setOrderDetails(new ArrayList<>());
 
@@ -131,19 +128,6 @@ public class OrderService {
         }
 
         Order savedOrder = orderRepository.save(order);
-
-        if (request.getVoucherCode() != null && !request.getVoucherCode().isBlank() && savedOrder.getCustomer() != null) {
-            double subtotal = savedOrder.getTotalPrice() != null ? savedOrder.getTotalPrice() : 0.0;
-            String cleanCode = request.getVoucherCode().trim().toUpperCase();
-            double discount = voucherService.consumeVoucherForOrder(
-                    savedOrder.getCustomer(), cleanCode, subtotal, savedOrder.getId());
-            savedOrder.setSubtotalPrice(subtotal);
-            savedOrder.setDiscountAmount(discount);
-            savedOrder.setVoucherCode(cleanCode);
-            savedOrder.setTotalPrice(Math.max(0.0, subtotal - discount));
-            savedOrder = orderRepository.save(savedOrder);
-        }
-
         notifyFrontend();
         return savedOrder;
     }

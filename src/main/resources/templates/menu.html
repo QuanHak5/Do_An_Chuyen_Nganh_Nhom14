@@ -5,38 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quản lý Menu - Quản lý Nhà hàng</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <nav class="navbar navbar-dark app-navbar">
     <div class="container-fluid">
-      <span class="navbar-brand mb-0"><span class="brand-dot" aria-hidden="true"></span><span>Bếp &amp; Bàn · Quản lý Menu</span></span>
+      <span class="navbar-brand mb-0">Bếp &amp; Bàn - Quản lý Menu</span>
       <div class="d-flex align-items-center gap-3">
-        <a href="/pos" class="link-light small text-decoration-none">Màn hình POS</a>
-        <a href="/admin/orders" class="link-light small text-decoration-none">Đơn hàng</a>
-        <a href="/admin/employees" class="link-light small text-decoration-none">Nhân viên</a>
+        <a href="/pos" class="link-light small text-decoration-none">← Về POS</a>
         <span class="text-light small" id="currentUserLabel"></span>
         <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
       </div>
     </div>
   </nav>
 
-  <div class="container py-5">
-    <div class="section-heading mb-4">
-      <div>
-        <h1 class="section-title">Quản lý Thực đơn</h1>
-        <p class="section-subtitle">Cập nhật danh mục, giá bán, trạng thái món và hình ảnh Cloudinary</p>
-      </div>
-    </div>
+  <div class="container py-4">
     <div class="row g-4">
       <!-- DANH MỤC -->
       <div class="col-lg-5">
         <div class="d-flex justify-content-between align-items-center mb-3">
-          <h2 class="h5 fw-bold mb-0"><i class="bi bi-folder2-open me-2"></i>Danh mục</h2>
+          <h1 class="h5 mb-0">Danh mục</h1>
           <button class="btn btn-primary btn-sm" id="addCategoryBtn">+ Thêm danh mục</button>
         </div>
-        <div class="table-responsive menu-card p-3">
+        <div class="table-responsive menu-card bg-white p-3 rounded shadow-sm">
           <table class="table align-middle mb-0">
             <thead>
               <tr>
@@ -53,10 +44,10 @@
       <!-- SẢN PHẨM -->
       <div class="col-lg-7">
         <div class="d-flex justify-content-between align-items-center mb-3">
-          <h2 class="h5 fw-bold mb-0"><i class="bi bi-cup-hot me-2"></i>Món ăn</h2>
+          <h1 class="h5 mb-0">Món ăn</h1>
           <button class="btn btn-primary btn-sm" id="addProductBtn">+ Thêm món ăn</button>
         </div>
-        <div class="table-responsive menu-card p-3">
+        <div class="table-responsive menu-card bg-white p-3 rounded shadow-sm">
           <table class="table align-middle mb-0">
             <thead>
               <tr>

@@ -5,21 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Đơn hàng của tôi - Bếp & Bàn</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/customer-ui.css" />
 </head>
-<body class="customer-orders-page">
+<body class="bg-light customer-orders-page">
   <!-- Thanh điều hướng -->
-  <nav class="navbar navbar-dark app-navbar">
+  <nav class="navbar navbar-dark bg-dark">
     <div class="container">
-      <a class="navbar-brand text-decoration-none" href="/">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span>Bếp &amp; Bàn</span>
-      </a>
+      <a class="navbar-brand" href="/">Trang chủ Đặt món</a>
       <div class="d-flex align-items-center gap-3">
-        <a href="/" class="link-light small text-decoration-none">Thực đơn</a>
-        <a href="/customer-orders" class="link-light small text-decoration-none fw-bold text-warning">Đơn của tôi</a>
-        <a href="/account" class="link-light small text-decoration-none">Tài khoản &amp; Voucher</a>
+        <a href="/customer-orders" class="link-light text-decoration-none fw-bold text-warning">Đơn của tôi</a>
         <span class="text-light small" id="currentUserLabel"></span>
         <button class="btn btn-outline-light btn-sm" id="logoutBtn">Đăng xuất</button>
       </div>
@@ -27,43 +22,24 @@
   </nav>
 
   <!-- Khu vực hiển thị danh sách đơn hàng (ĐÃ SỬA LẠI ID THÀNH myOrdersList) -->
-  <div class="container py-5">
-    <div class="section-heading mb-4">
-      <div>
-        <h2 class="section-title">Lịch sử đơn hàng của bạn</h2>
-        <p class="section-subtitle">Theo dõi trạng thái đơn giao hàng, đặt bàn và trò chuyện trực tiếp</p>
-      </div>
-      <div class="orders-filter-tabs" id="orderFilterTabs">
-        <button type="button" class="category-tab category-tab--active" data-order-filter="ALL">Tất cả</button>
-        <button type="button" class="category-tab" data-order-filter="ACTIVE">Đang xử lý</button>
-        <button type="button" class="category-tab" data-order-filter="DELIVERING">Đang giao</button>
-        <button type="button" class="category-tab" data-order-filter="DONE">Hoàn thành / Hủy</button>
-      </div>
+  <div class="container py-4">
+    <h2 class="h4 mb-4">Lịch sử đơn hàng của bạn</h2>
+    <div class="customer-orders-controls mb-3">
+      <label for="orderStatusFilter" class="form-label mb-0">Lọc theo trạng thái</label>
+      <select id="orderStatusFilter" class="form-select form-select-sm">
+        <option value="ALL">Tất cả đơn hàng</option>
+      </select>
     </div>
-    <div class="kpi-strip">
-      <div class="kpi-box">
-        <div class="kpi-box-label">Tổng đơn đã đặt</div>
-        <div class="kpi-box-value" id="kpiTotalOrders">0</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-box-label">Đang xử lý / Giao</div>
-        <div class="kpi-box-value kpi-box-value--active" id="kpiActiveOrders">0</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-box-label">Đã hoàn thành</div>
-        <div class="kpi-box-value kpi-box-value--done" id="kpiDoneOrders">0</div>
-      </div>
-    </div>
-    <div class="row g-3" id="myOrdersList">
-      <div class="col-12 text-center text-muted py-4">Đang tải dữ liệu...</div>
+    <div class="row" id="myOrdersList">
+      <div class="col-12 text-center text-muted">Đang tải dữ liệu...</div>
     </div>
   </div>
 
   <!-- MODAL CHI TIẾT ĐƠN HÀNG (Đã được bổ sung) -->
   <div class="modal fade" id="orderDetailModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
       <div class="modal-content">
-        <div class="modal-header modal-header--brand">
+        <div class="modal-header bg-primary text-white">
           <h5 class="modal-title fw-bold">Chi tiết đơn hàng <span id="modalOrderId"></span></h5>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
