@@ -1,6 +1,7 @@
 package com.restaurant.DoAnChuyenNganh.controller;
 
 import com.restaurant.DoAnChuyenNganh.dto.LoginRequest;
+import com.restaurant.DoAnChuyenNganh.dto.RegisterRequest;
 import com.restaurant.DoAnChuyenNganh.entity.Account;
 import com.restaurant.DoAnChuyenNganh.entity.enums.Role;
 import com.restaurant.DoAnChuyenNganh.service.AccountService;
@@ -16,11 +17,11 @@ public class AccountController {
     private AccountService accountService;
 
     @PostMapping("/register")
-    public ResponseEntity<?> registerAccount(@RequestBody Account account) {
+    public ResponseEntity<?> registerAccount(@RequestBody RegisterRequest account) {
         try {
             Account newAccount = accountService.register(account);
             return ResponseEntity.ok(newAccount);
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -30,7 +31,7 @@ public class AccountController {
         try {
             String token = accountService.login(request.getUsername(), request.getPassword());
             return ResponseEntity.ok(token); 
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -40,7 +41,7 @@ public class AccountController {
         try {
             Account updatedAccount = accountService.changeAccountRole(id, newRole);
             return ResponseEntity.ok(updatedAccount);
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -64,7 +65,7 @@ public class AccountController {
     public ResponseEntity<?> getAccountById(@PathVariable Integer id) {
         try {
             return ResponseEntity.ok(accountService.getAccountById(id));
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -75,7 +76,7 @@ public class AccountController {
         try {
             accountService.deleteAccount(id);
             return ResponseEntity.ok("Xóa tài khoản thành công!");
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }

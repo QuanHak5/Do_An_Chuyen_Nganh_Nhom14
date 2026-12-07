@@ -10,8 +10,6 @@ const state = {
   editingProductId: null,
 };
 
-const DEFAULT_PRODUCT_IMAGE = "/images/products/product-placeholder.svg";
-
 let categoryModal;
 let productModal;
 
@@ -33,12 +31,12 @@ function escapeHtml(str) {
 // ========================================
 async function loadCategories() {
   const res = await apiFetch("/categories");
-  state.categories = await readBody(res);
+  state.categories = await readList(res);
 }
 
 async function loadProducts() {
   const res = await apiFetch("/products");
-  state.products = await readBody(res);
+  state.products = await readList(res);
 }
 
 async function loadAll() {
@@ -175,13 +173,12 @@ function renderProductsTable() {
     .map((p) => {
       const statusBadge =
         p.status === "AVAILABLE"
-          ? '<span class="badge text-bg-success">Đang bán</span>'
-          : '<span class="badge text-bg-secondary">Hết hàng</span>';
+          ? '<span class="badge bg-success">Đang bán</span>'
+          : '<span class="badge bg-secondary">Hết hàng</span>';
           
-      const imageUrl = typeof p.imageUrl === "string" && /^(https?:\/\/|\/)/i.test(p.imageUrl)
-        ? p.imageUrl
-        : DEFAULT_PRODUCT_IMAGE;
-      const imgCell = `<img class="product-list-image" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(p.name)}" data-product-image-url="${escapeHtml(imageUrl)}" style="width: 40px; height: 40px; object-fit: cover; border-radius: 4px;">`;
+      const imgCell = p.imageUrl
+        ? `<img src="${escapeHtml(p.imageUrl)}" alt="" class="bb-admin-image" loading="lazy">`
+        : `<span class="bb-admin-image" title="Chưa có ảnh">—</span>`;
 
       return `
       <tr>
@@ -197,15 +194,6 @@ function renderProductsTable() {
       </tr>`;
     })
     .join("");
-
-  tbody.querySelectorAll("img.product-list-image").forEach((image) => {
-    image.addEventListener("error", () => {
-      if (image.dataset.fallbackApplied) return;
-      console.warn("Không tải được ảnh sản phẩm:", image.dataset.productImageUrl);
-      image.dataset.fallbackApplied = "true";
-      image.src = DEFAULT_PRODUCT_IMAGE;
-    }, { once: true });
-  });
 
   tbody.querySelectorAll('[data-action="edit-product"]').forEach((btn) =>
     btn.addEventListener("click", () => openProductModal(Number(btn.dataset.id)))
@@ -277,7 +265,7 @@ document.getElementById('productImageFile').addEventListener('change', async fun
 
     try {
         // GỌI API UPLOAD (Bước 4 file Java bạn đã tạo)
-        const response = await fetch('/api/images/upload', {
+        const response = await apiFetch('/images/upload', {
             method: 'POST',
             body: formData 
         });

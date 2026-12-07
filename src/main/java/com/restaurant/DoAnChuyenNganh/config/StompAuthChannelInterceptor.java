@@ -2,6 +2,7 @@ package com.restaurant.DoAnChuyenNganh.config;
 
 import com.restaurant.DoAnChuyenNganh.entity.Account;
 import com.restaurant.DoAnChuyenNganh.repository.AccountRepository;
+import com.restaurant.DoAnChuyenNganh.service.OrderAccessService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -12,31 +13,12 @@ import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Xác thực JWT ngay tại frame STOMP "CONNECT".
- *
- * CƠ CHẾ HOẠT ĐỘNG:
- * 1. preSend() được gọi cho MỌI frame đi vào server (CONNECT, SUBSCRIBE, SEND...).
- *    Ta chỉ xử lý xác thực khi accessor.getCommand() == CONNECT.
- * 2. Đọc header "Authorization" nằm NGAY TRONG frame CONNECT (client gửi qua
- *    connectHeaders của stomp.js - xem phần Frontend ở tin nhắn sau).
- * 3. Validate bằng JwtUtil đã có sẵn - TÁI SỬ DỤNG y hệt logic
- *    JwtAuthenticationFilter đang dùng cho REST API (tra Account theo username
- *    để lấy Role, không hardcode gì thêm).
- * 4. accessor.setUser(authentication) - ĐÂY LÀ DÒNG QUAN TRỌNG NHẤT: Spring lưu
- *    Principal này cho CẢ PHIÊN WebSocket (session-scoped), không chỉ riêng
- *    frame CONNECT. Mọi frame SEND/SUBSCRIBE sau đó trong cùng session sẽ tự
- *    có sẵn Principal (lấy được qua tham số `Principal principal` ở
- *    @MessageMapping) mà KHÔNG cần gửi lại Authorization mỗi lần.
- * 5. Thiếu/sai token -> ném MessagingException -> Spring tự trả ERROR frame
- *    về client và đóng kết nối, client không kết nối được vào server.
- */
+/** Authenticate CONNECT and authorize subscription/send destinations per session. */
 @Component
 public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
@@ -45,6 +27,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
     @Autowired
     private AccountRepository accountRepository;
+    @Autowired private OrderAccessService access;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -82,10 +65,19 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             // (1) Gắn Principal cho CHÍNH phiên STOMP này
             accessor.setUser(authentication);
 
-            // (2) Gắn thêm vào SecurityContextHolder cho luồng xử lý hiện tại -
-            //     không bắt buộc để chat chạy được, chỉ để nhất quán với cách
-            //     JwtAuthenticationFilter đang làm cho REST API.
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+        }
+
+        if (accessor != null && (StompCommand.SUBSCRIBE.equals(accessor.getCommand()) || StompCommand.SEND.equals(accessor.getCommand()))) {
+            if (accessor.getUser() == null) throw new MessagingException("Chưa xác thực WebSocket.");
+            access.requireAccount(accessor.getUser().getName());
+            String destination = accessor.getDestination();
+            if (StompCommand.SEND.equals(accessor.getCommand())) {
+                if (!"/app/chat.send".equals(destination)) throw new MessagingException("Không được gửi tới địa chỉ này.");
+            } else if (!"/topic/orders".equals(destination)) {
+                if (destination == null || !destination.matches("/topic/order\\.[1-9][0-9]{0,8}"))
+                    throw new MessagingException("Phòng chat không hợp lệ.");
+                access.requireAccess(Integer.valueOf(destination.substring("/topic/order.".length())), accessor.getUser().getName());
+            }
         }
 
         return message;

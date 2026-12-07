@@ -27,8 +27,9 @@ function formatMoney(value) {
 // Định dạng ngày tháng
 function formatDateTime(isoString) {
     if (!isoString) return "";
-    const d = new Date(isoString);
+    const d = parseRestaurantTime(isoString);
     return d.toLocaleString("vi-VN", {
+        timeZone: RESTAURANT_TIME_ZONE,
         day: "2-digit", month: "2-digit", year: "numeric",
         hour: "2-digit", minute: "2-digit"
     });
@@ -39,19 +40,15 @@ function escapeHtml(str) {
     return String(str).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
-function apiErrorMessage(response, body) {
-    if (response.status === 401 || response.status === 403) return "Phiên đăng nhập đã hết hạn hoặc tài khoản không có quyền xem danh sách đơn hàng.";
-    if (response.status >= 500) return `Máy chủ gặp lỗi khi tải đơn hàng (HTTP ${response.status}). Vui lòng kiểm tra log máy chủ.`;
-    if (typeof body === "string" && body.trim() && !/<[a-z][\s\S]*>/i.test(body) && !/exception|stack trace/i.test(body)) return body.trim().slice(0, 180);
-    return `Không tải được đơn hàng (HTTP ${response.status}).`;
-}
-
-function showOrdersError(message) {
-    currentOrders = [];
-    totalPages = 0;
-    document.getElementById("pagination").innerHTML = "";
-    document.getElementById("ordersTableBody").innerHTML =
-        `<tr><td colspan="7" class="text-center text-danger py-4">${escapeHtml(message)}</td></tr>`;
+function allowedStatuses(order) {
+    const allowed = [order.status];
+    if (order.orderType !== "RESERVATION") {
+        if (order.status === "PENDING") allowed.push("COOKING");
+        if (order.status === "COOKING") allowed.push("SERVED");
+        if (!order.paid && order.status !== "CANCELLED" && Number(order.totalPrice) > 0) allowed.push("PAID");
+    }
+    if (!order.paid && ["PENDING", "COOKING", "SERVED"].includes(order.status)) allowed.push("CANCELLED");
+    return STATUS_OPTIONS.filter(option => allowed.includes(option.value));
 }
 
 // Tải danh sách đơn hàng có phân trang
@@ -66,15 +63,7 @@ async function loadOrders(page = 0) {
         const pageData = await readBody(response);
 
         if (!response.ok) {
-            showOrdersError(apiErrorMessage(response, pageData));
-            return;
-        }
-
-        if (!pageData || typeof pageData !== "object" || !Array.isArray(pageData.content) ||
-            !Number.isInteger(pageData.number) || pageData.number < 0 ||
-            !Number.isInteger(pageData.totalPages) || pageData.totalPages < 0 ||
-            !pageData.content.every((order) => order && typeof order === "object")) {
-            showOrdersError("API trả dữ liệu phân trang sai định dạng; danh sách chưa được hiển thị.");
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Không tải được đơn hàng (HTTP ${response.status}).</td></tr>`;
             return;
         }
 
@@ -86,7 +75,7 @@ async function loadOrders(page = 0) {
         renderPagination();
         search.disabled = false;
     } catch (err) {
-        showOrdersError(`Không thể tải danh sách đơn hàng. ${err.message || "Vui lòng thử lại sau."}`);
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Lỗi kết nối: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
 
@@ -111,7 +100,7 @@ function renderTable(orders, keyword = "") {
     tbody.innerHTML = orders.map(order => {
         const typeBadge = order.orderType === "DELIVERY" 
             ? `<span class="badge bg-info text-dark">Giao hàng</span>` 
-            : `<span class="badge bg-secondary">Tại bàn</span>`;
+            : `<span class="badge bg-secondary">${order.orderType === "RESERVATION" ? "Đặt bàn" : "Tại bàn"}</span>`;
             
         const customerInfo = order.orderType === "DELIVERY"
             ? `${escapeHtml(order.customerName || "Khách vô danh")}<br><small class="text-muted">${escapeHtml(order.customerPhone || "")}</small>`
@@ -126,8 +115,9 @@ function renderTable(orders, keyword = "") {
             <td class="fw-semibold text-danger">${formatMoney(order.totalPrice)}</td>
             <td>
                 <select class="form-select form-select-sm status-select" data-order-id="${order.id}">
-                    ${STATUS_OPTIONS.map(opt => `<option value="${opt.value}" ${order.status === opt.value ? "selected" : ""}>${opt.label}</option>`).join("")}
+                    ${allowedStatuses(order).map(opt => `<option value="${opt.value}" ${order.status === opt.value ? "selected" : ""}>${opt.label}</option>`).join("")}
                 </select>
+                <small class="${order.paid ? "text-success" : "text-muted"}">${order.paid ? "Đã thanh toán" : "Chưa thanh toán"}</small>
             </td>
             <td class="text-end">
                 <button class="btn btn-outline-info btn-sm" onclick="showOrderDetail(${order.id})">Chi tiết</button>
@@ -153,7 +143,8 @@ function showOrderDetail(orderId) {
 
     document.getElementById('modalOrderId').textContent = `#${order.id}`;
     document.getElementById('modalOrderStatus').textContent = order.status;
-    document.getElementById('modalOrderType').textContent = order.orderType === 'DELIVERY' ? 'Giao hàng' : 'Tại bàn';
+    const typeLabels = { DELIVERY: "Giao hàng", DINE_IN: "Tại bàn", RESERVATION: "Đặt bàn" };
+    document.getElementById('modalOrderType').textContent = typeLabels[order.orderType] ?? order.orderType;
     document.getElementById('modalCustomerName').textContent = escapeHtml(order.customerName || 'Khách vãng lai');
     document.getElementById('modalCustomerPhone').textContent = escapeHtml(order.customerPhone || 'Không có');
     document.getElementById('modalOrderNote').textContent = escapeHtml(order.note || 'Không có');
@@ -164,6 +155,10 @@ function showOrderDetail(orderId) {
         addressInfo = escapeHtml(order.deliveryAddress || 'Không ghi rõ địa chỉ');
     } else if (order.diningTable) {
         addressInfo = `Bàn: ${escapeHtml(order.diningTable.name)}`;
+    }
+    if (order.orderType === "RESERVATION") {
+        const table = order.diningTable ? `Bàn: ${order.diningTable.name}` : "Chưa xếp bàn";
+        addressInfo = `${table} · Giờ hẹn: ${formatDateTime(order.reservationTime) || "Chưa rõ"}`;
     }
     document.getElementById('modalOrderAddress').textContent = addressInfo;
 
@@ -202,6 +197,7 @@ async function updateOrderStatus(orderId, status) {
             await loadOrders(currentPage); // reload lại dữ liệu cũ nếu lỗi
             return;
         }
+        await loadOrders(currentPage);
     } catch (err) {
         alert("Lỗi kết nối: " + err.message);
         await loadOrders(currentPage);

@@ -22,6 +22,10 @@
     return new Date(y, m - 1, d);
   }
 
+  function restaurantToday() {
+    return parseDateStr(toDatetimeLocalValue(new Date()).slice(0, 10));
+  }
+
   function addDays(base, days) {
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
     return d;
@@ -29,8 +33,9 @@
 
   function formatDisplayDate(dateStr) {
     const d = parseDateStr(dateStr);
-    const todayStr = toDateStr(new Date());
-    const tomorrowStr = toDateStr(addDays(new Date(), 1));
+    const today = restaurantToday();
+    const todayStr = toDateStr(today);
+    const tomorrowStr = toDateStr(addDays(today, 1));
     const ddMmYyyy = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
     if (dateStr === todayStr) return `Hôm nay, ${ddMmYyyy}`;
     if (dateStr === tomorrowStr) return `Ngày mai, ${ddMmYyyy}`;
@@ -38,9 +43,7 @@
   }
 
   function isSlotInPast(dateStr, timeStr) {
-    const [h, m] = timeStr.split(":").map(Number);
-    const target = parseDateStr(dateStr);
-    target.setHours(h, m, 0, 0);
+    const target = parseRestaurantTime(`${dateStr}T${timeStr}`);
     // Yêu cầu giờ đến tối thiểu sau hiện tại 5 phút để tránh vừa chọn xong đã trễ
     return target.getTime() <= Date.now() + 5 * 60 * 1000;
   }
@@ -51,12 +54,13 @@
     const modalEl = document.getElementById("reservationModal");
     if (!mount || !hiddenInput || !modalEl) return;
 
+    const today = restaurantToday();
     const pickerState = {
-      dateStr: toDateStr(new Date()),
+      dateStr: toDateStr(today),
       timeStr: "",
       calendarOpen: false,
-      calYear: new Date().getFullYear(),
-      calMonth: new Date().getMonth(),
+      calYear: today.getFullYear(),
+      calMonth: today.getMonth(),
     };
 
     function syncHiddenInput() {
@@ -69,7 +73,7 @@
     function renderCalendar() {
       if (!pickerState.calendarOpen) return "";
 
-      const now = new Date();
+      const now = restaurantToday();
       const todayStr = toDateStr(now);
       const firstOfMonth = new Date(pickerState.calYear, pickerState.calMonth, 1);
       const daysInMonth = new Date(pickerState.calYear, pickerState.calMonth + 1, 0).getDate();
@@ -168,7 +172,7 @@
     }
 
     function render() {
-      const today = new Date();
+      const today = restaurantToday();
       const quickDates = [0, 1, 2].map((offset) => {
         const d = addDays(today, offset);
         const dStr = toDateStr(d);
@@ -320,7 +324,7 @@
     // Mỗi lần mở modal đặt bàn, đồng bộ trạng thái từ #resTime (nếu pos.js đặt sẵn giờ hoặc customer.js reset rỗng)
     modalEl.addEventListener("show.bs.modal", () => {
       const val = hiddenInput.value;
-      const now = new Date();
+      const now = restaurantToday();
       pickerState.calendarOpen = false;
 
       if (val && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(val)) {

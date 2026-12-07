@@ -1,0 +1,10 @@
+<nav xmlns:th="http://www.thymeleaf.org" th:fragment="navigation(page)" class="bb-ops-nav" aria-label="Điều hướng vận hành">
+  <a class="bb-brand" href="/pos"><span class="bb-brand-mark" aria-hidden="true">&amp;</span>Bếp &amp; Bàn</a>
+  <div class="bb-ops-links">
+    <a href="/admin/revenue" class="bb-ops-link d-none" id="revenueLink" th:attr="aria-current=${page == 'revenue' ? 'page' : null}"><span aria-hidden="true">▥</span>Doanh thu</a>
+    <a href="/pos" class="bb-ops-link" th:attr="aria-current=${page == 'pos' ? 'page' : null}"><span aria-hidden="true">▦</span>Sơ đồ bàn</a>
+    <a href="/admin/orders" class="bb-ops-link" id="ordersLink" th:classappend="${page == 'pos'} ? 'd-none'" th:attr="aria-current=${page == 'orders' ? 'page' : null}"><span aria-hidden="true">≡</span>Đơn hàng</a>
+    <a href="/menu" class="bb-ops-link d-none" id="menuLink" th:attr="aria-current=${page == 'menu' ? 'page' : null}"><span aria-hidden="true">◎</span>Thực đơn</a>
+    <a href="/admin/employees" class="bb-ops-link d-none" id="employeesLink" th:attr="aria-current=${page == 'employees' ? 'page' : null}"><span aria-hidden="true">◈</span>Nhân viên</a>
+  </div>
+</nav>

@@ -63,10 +63,10 @@ public class VNPayConfig {
                 String name = it.next();
                 String value = params.get(name);
                 if (value != null && !value.isEmpty()) {
+                    if (!hashData.isEmpty()) { hashData.append('&'); query.append('&'); }
                     hashData.append(name).append('=').append(URLEncoder.encode(value, StandardCharsets.US_ASCII.toString()));
                     query.append(URLEncoder.encode(name, StandardCharsets.US_ASCII.toString())).append('=')
                          .append(URLEncoder.encode(value, StandardCharsets.US_ASCII.toString()));
-                    if (it.hasNext()) { hashData.append('&'); query.append('&'); }
                 }
             }
         } catch (Exception e) {

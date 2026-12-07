@@ -6,6 +6,9 @@ import com.restaurant.DoAnChuyenNganh.entity.OrderChat;
 import com.restaurant.DoAnChuyenNganh.repository.AccountRepository;
 import com.restaurant.DoAnChuyenNganh.repository.OrderChatRepository;
 import com.restaurant.DoAnChuyenNganh.repository.OrderRepository;
+import com.restaurant.DoAnChuyenNganh.service.OrderAccessService;
+import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatus;
+import com.restaurant.DoAnChuyenNganh.entity.enums.OrderType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,9 +39,15 @@ public class ChatController {
     @Autowired
     private OrderRepository orderRepository; // Đã thêm repo quản lý đơn hàng
 
+    @Autowired private OrderAccessService access;
+
     @MessageMapping("/chat.send")
     public void handleChatMessage(@Payload ChatMessageRequest request, Principal principal) {
-        if (principal == null) return; 
+        if (principal == null) throw new org.springframework.messaging.MessagingException("Chưa đăng nhập.");
+        Order order = access.requireAccess(request.getOrderId(), principal.getName());
+        if (!canWrite(order)) throw new org.springframework.messaging.MessagingException("Đơn đã kết thúc, chỉ có thể xem tin nhắn.");
+        if (request.getContent() == null || request.getContent().isBlank() || request.getContent().length() > 1000)
+            throw new org.springframework.messaging.MessagingException("Tin nhắn phải từ 1 đến 1000 ký tự.");
 
         String senderUsername = principal.getName();
         Account sender = accountRepository.findByUsername(senderUsername);
@@ -48,8 +57,8 @@ public class ChatController {
         chatEntity.setOrderId(request.getOrderId());
         chatEntity.setSenderUsername(senderUsername);
         chatEntity.setSenderRole(sender.getRole().name());
-        chatEntity.setContent(request.getContent());
-        chatEntity.setSentAt(LocalDateTime.now());
+        chatEntity.setContent(request.getContent().trim());
+        chatEntity.setSentAt(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
         orderChatRepository.save(chatEntity);
 
         ChatMessageResponse payload = new ChatMessageResponse(
@@ -67,19 +76,7 @@ public class ChatController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Chưa đăng nhập");
         }
         
-        String username = principal.getName();
-        Account currentUser = accountRepository.findByUsername(username);
-
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng"));
-        
-        // FIX BUG 2: Ngăn chặn IDOR đối với role CUSTOMER
-        if (currentUser.getRole() == com.restaurant.DoAnChuyenNganh.entity.enums.Role.CUSTOMER) {
-            if (order.getCustomer() == null || !order.getCustomer().getUsername().equals(username)) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                                     .body("Bạn không có quyền xem tin nhắn của đơn hàng này!");
-            }
-        }
+        access.requireAccess(orderId, principal.getName());
 
         List<OrderChat> history = orderChatRepository.findByOrderIdOrderBySentAtAsc(orderId);
         
@@ -89,6 +86,16 @@ public class ChatController {
         ).collect(Collectors.toList());
         
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/api/chat/context")
+    public java.util.Map<String,Object> context(@RequestParam Integer orderId, Principal principal) {
+        Order order = access.requireAccess(orderId, principal == null ? null : principal.getName());
+        return java.util.Map.of("status", order.getStatus(), "writable", canWrite(order));
+    }
+    private boolean canWrite(Order order) {
+        return order.getStatus() != OrderStatus.CANCELLED && order.getStatus() != OrderStatus.DELIVERED
+                && !(order.getOrderType() == OrderType.DINE_IN && order.isPaid());
     }
 
     // ==== DTO nội bộ ====

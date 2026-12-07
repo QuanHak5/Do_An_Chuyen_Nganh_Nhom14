@@ -42,8 +42,9 @@ function formatMoney(value) {
 
 function formatDateTime(isoString) {
     if (!isoString) return "";
-    const d = new Date(isoString);
+    const d = parseRestaurantTime(isoString);
     return d.toLocaleString("vi-VN", {
+        timeZone: RESTAURANT_TIME_ZONE,
         day: "2-digit", month: "2-digit", year: "numeric",
         hour: "2-digit", minute: "2-digit"
     });
@@ -57,7 +58,7 @@ function escapeHtml(str) {
 const CANCEL_DEADLINE_MINUTES = 60; // phải khớp CUSTOMER_CANCEL_DEADLINE_MINUTES ở backend
 
 function minutesUntil(isoString) {
-  return (new Date(isoString).getTime() - Date.now()) / 60000;
+  return (parseRestaurantTime(isoString).getTime() - Date.now()) / 60000;
 }
 
 function canCancelReservation(order) {
@@ -128,32 +129,15 @@ async function loadMyOrders() {
         
         // CHÚ Ý: Đường dẫn này phải khớp chính xác với OrderController
         const response = await apiFetch("/orders/customer");
-        const orders = await readBody(response);
-
-        if (!response.ok) {
-            console.error("Lỗi từ Backend:", orders);
-            container.innerHTML = `<div class="col-12 alert alert-danger">Lỗi Backend: ${typeof orders === 'string' ? orders : 'Không xác định'}</div>`;
-            return;
-        }
-
-        console.log("Dữ liệu nhận được:", orders);
-
-        if (!orders || orders.length === 0) {
-            container.innerHTML = `<div class="col-12 text-center text-muted py-5">
-                <h5>Bạn chưa có đơn hàng nào.</h5>
-                <p>Hãy ra trang chủ và đặt thử một món nhé!</p>
-                <a href="/" class="btn btn-primary mt-2">Đặt món ngay</a>
-            </div>`;
-            return;
-        }
+        const orders = await readList(response);
 
         // Sắp xếp đơn mới nhất lên đầu
-        myOrdersData = orders.sort((a, b) => new Date(b.orderTime) - new Date(a.orderTime));
+        myOrdersData = orders.sort((a, b) => parseRestaurantTime(b.orderTime) - parseRestaurantTime(a.orderTime));
         renderMyOrders();
 
     } catch (err) {
         console.error("Lỗi mạng/Code:", err);
-        container.innerHTML = `<div class="col-12 alert alert-danger">Lỗi kết nối: ${err.message}</div>`;
+        container.innerHTML = `<div class="col-12 alert alert-danger">Không tải được đơn hàng: ${escapeHtml(err.message)}</div>`;
     }
 }
 
@@ -210,6 +194,9 @@ function renderMyOrders() {
                     <div class="fw-bold text-danger mb-2 fs-6" style="font-variant-numeric: tabular-nums;">Tổng: ${formatMoney(order.totalPrice)}</div>
                     ${order.voucherCode ? `<div class="small text-success mb-2"><i class="bi bi-ticket-perforated me-1"></i>Voucher ${escapeHtml(order.voucherCode)} (-${formatMoney(order.discountAmount)})</div>` : ''}
                     ${order.paymentMethod ? `<div class="small text-muted mb-2"><i class="bi bi-credit-card me-1"></i>${escapeHtml(order.paymentMethod)}</div>` : ''}
+                    ${order.orderType === "DELIVERY" ? `<div class="small mb-2 ${order.paid ? "text-success" : "text-muted"}">${order.paid ? "Đã thanh toán" : "Chưa thanh toán"}</div>` : ""}
+                    ${order.orderType === "DELIVERY" && !order.paid && order.status !== "CANCELLED" && Number(order.totalPrice) > 0 && !order.paymentMethod?.startsWith("COD")
+                        ? `<button type="button" class="btn btn-sm btn-outline-primary mb-2" onclick="payWithVNPay(${order.id})">Thanh toán VNPay</button>` : ""}
                     ${renderReservationBlock(order)}
                     <div class="d-flex gap-2 mt-auto">
                         <button class="btn btn-sm btn-outline-primary w-100 fw-bold" onclick="showOrderDetail(${order.id})">
@@ -275,17 +262,11 @@ function showOrderDetail(orderId) {
 }
 
 // Bật bộ đàm lắng nghe real-time
-let stompClient = null;
 function connectWebSocket() {
-    const socket = new SockJS('/ws');
-    stompClient = Stomp.over(socket);
-    stompClient.debug = null; 
-    const token = localStorage.getItem("restaurant_token"); 
-
-    stompClient.connect({ 'Authorization': 'Bearer ' + token }, function () {
-        stompClient.subscribe('/topic/orders', function (message) {
+    connectRealtime(client => {
+        client.subscribe("/topic/orders", message => {
             if (message.body === "REFRESH") {
-                loadMyOrders(); 
+                loadMyOrders();
             }
         });
     });

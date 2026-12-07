@@ -66,7 +66,10 @@ function showToast(message) {
 function loadCartFromStorage() {
   try {
     const raw = localStorage.getItem(CART_KEY);
-    state.cart = raw ? JSON.parse(raw) : [];
+    const cart = raw ? JSON.parse(raw) : [];
+    state.cart = Array.isArray(cart) ? cart.filter(item => item && Number.isInteger(item.productId)
+      && Number.isInteger(item.quantity) && item.quantity > 0 && typeof item.name === "string"
+      && Number.isFinite(item.price) && item.price > 0) : [];
   } catch (err) {
     state.cart = [];
   }
@@ -76,17 +79,24 @@ function saveCartToStorage() {
   localStorage.setItem(CART_KEY, JSON.stringify(state.cart));
 }
 
+function customerInfoKey() {
+  const user = getCurrentUser();
+  return user?.username && !isTokenExpired() ? `${CUSTOMER_INFO_KEY}:${user.username}` : null;
+}
+
 function loadSavedCustomerInfo() {
   try {
-    const raw = localStorage.getItem(CUSTOMER_INFO_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const key = customerInfoKey();
+    const info = key ? JSON.parse(localStorage.getItem(key) || "null") : null;
+    return info && typeof info === "object" ? info : {};
   } catch (err) {
     return {};
   }
 }
 
 function saveCustomerInfo(info) {
-  localStorage.setItem(CUSTOMER_INFO_KEY, JSON.stringify(info));
+  const key = customerInfoKey();
+  if (key) localStorage.setItem(key, JSON.stringify(info));
 }
 
 // ========================================
@@ -97,8 +107,8 @@ async function loadMenu() {
     fetch(`${CONFIG.API_BASE_URL}/categories`),
     fetch(`${CONFIG.API_BASE_URL}/products`),
   ]);
-  state.categories = await readBody(categoriesRes);
-  const allProducts = await readBody(productsRes);
+  const [categories, allProducts] = await Promise.all([readList(categoriesRes), readList(productsRes)]);
+  state.categories = categories;
   state.products = allProducts.filter((p) => p.status === "AVAILABLE");
 }
 
@@ -831,7 +841,7 @@ async function submitOrder() {
     deliveryAddress,
     note,
     voucherCode: state.appliedVoucher ? state.appliedVoucher.code : null,
-    paymentMethod: payInfo.label,
+    paymentMethod: payInfo.mode === "WALLET" ? "VNPay (phương thức đã lưu)" : payInfo.label,
     items: state.cart.map((item) => ({ productId: item.productId, quantity: item.quantity })),
   };
 
@@ -934,33 +944,36 @@ async function redirectToVNPay(orderId) {
   }
 }
 
-function showVNPayResultIfAny() {
+async function showVNPayResultIfAny() {
   const params = new URLSearchParams(window.location.search);
   const status = params.get("paymentStatus");
   const orderId = params.get("orderId");
   if (!status) return;
-
-  const config = {
-    success: { alertClass: "alert-success", text: `Thanh toán VNPay thành công cho đơn #${orderId}!` },
-    failed: {
-      alertClass: "alert-danger",
-      text: `Thanh toán VNPay không thành công cho đơn #${orderId}. Đơn vẫn được giữ lại (chưa thanh toán).`,
-    },
-    error: { alertClass: "alert-warning", text: `Có lỗi khi xử lý kết quả thanh toán cho đơn #${orderId}.` },
-  };
-  const { alertClass, text } = config[status] || config.error;
-
   const banner = document.getElementById("paymentResultBanner");
-  banner.innerHTML = `
-    <div class="alert ${alertClass} d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <span>${text}</span>
-      <a href="/chat?orderId=${orderId}" target="_blank" class="btn btn-sm btn-outline-dark">
-        Chat với nhà hàng
-      </a>
-    </div>
-  `;
-
   window.history.replaceState({}, "", window.location.pathname);
+  const message = document.createElement("div");
+  message.className = "alert alert-warning";
+  message.textContent = "Chưa xác nhận được thanh toán. Vui lòng xem trạng thái trong Đơn của tôi hoặc liên hệ nhà hàng.";
+  banner.replaceChildren(message);
+  if (!orderId || !/^[1-9][0-9]{0,8}$/.test(orderId) || !isLoggedIn() || isTokenExpired()) return;
+  try {
+    const path = getCurrentUser().role === "CUSTOMER" ? "/orders/customer" : "/orders";
+    const response = await apiFetch(path);
+    const orders = await readBody(response);
+    const order = response.ok && Array.isArray(orders) ? orders.find(o => o.id === Number(orderId)) : null;
+    if (!order) return;
+    if (order.paid) {
+      message.className = "alert alert-success";
+      message.textContent = `Đơn #${order.id} đã thanh toán thành công.`;
+    } else {
+      message.textContent = `Đơn #${order.id} chưa được xác nhận thanh toán. Hệ thống đang chờ kết quả VNPay; xem lại trong Đơn của tôi.`;
+    }
+    const link = document.createElement("a");
+    link.href = `/chat?orderId=${order.id}`;
+    link.className = "btn btn-sm btn-outline-dark ms-2";
+    link.textContent = "Chat với nhà hàng";
+    message.appendChild(link);
+  } catch (error) { console.error("Không đọc được trạng thái thanh toán", error); }
 }
 
 // ========================================
@@ -969,11 +982,6 @@ function showVNPayResultIfAny() {
 const resCart = [];
 const resFilter = { categoryId: "ALL", keyword: "" };
 let reservationModal = null;
-
-function toDatetimeLocalValue(date) {
-  const p = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}`;
-}
 
 function getReservationModal() {
   const el = document.getElementById("reservationModal");
@@ -1135,7 +1143,7 @@ async function submitReservation() {
   if (!customerName) return alert("Vui lòng nhập họ và tên.");
   if (!/^(0|\+84)\d{9}$/.test(customerPhone)) return alert("Số điện thoại không hợp lệ (VD: 0912345678).");
   if (!reservationTime) return alert("Vui lòng chọn ngày và giờ đến.");
-  if (new Date(reservationTime) <= new Date()) return alert("Giờ đến phải ở trong tương lai.");
+  if (!(parseRestaurantTime(reservationTime) > new Date())) return alert("Giờ đến phải ở trong tương lai.");
 
   const payload = {
     orderType: "RESERVATION",
@@ -1163,7 +1171,7 @@ async function submitReservation() {
     getReservationModal()?.hide();
     resCart.length = 0;
 
-    const when = new Date(reservationTime).toLocaleString("vi-VN", {
+    const when = parseRestaurantTime(reservationTime).toLocaleString("vi-VN", { timeZone: RESTAURANT_TIME_ZONE,
       day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
     });
     document.getElementById("paymentResultBanner").innerHTML = `
@@ -1652,7 +1660,7 @@ function initLocationControls() {
     btn.disabled = true;
     alertEl.classList.add("d-none");
     try {
-      const { orderId, walletId, wallet } = state.pendingWalletPay;
+      const { orderId, walletId } = state.pendingWalletPay;
       const res = await apiFetch(`/payment/wallet_pay?orderId=${orderId}&walletId=${walletId}`, { method: "POST" });
       const body = await readBody(res);
       if (!res.ok) {
@@ -1660,11 +1668,7 @@ function initLocationControls() {
         alertEl.classList.remove("d-none");
         return;
       }
-      bootstrap.Modal.getOrCreateInstance(document.getElementById("walletPayModal")).hide();
-      showOrderSuccessBanner(
-        `Đã thanh toán đơn #${orderId} thành công qua ${wallet.providerName} (${wallet.maskedNumber})!`,
-        orderId
-      );
+      window.location.href = body;
     } catch (err) {
       alertEl.textContent = err.message;
       alertEl.classList.remove("d-none");
@@ -1681,7 +1685,7 @@ function initLocationControls() {
     renderCartDrawer();
   } catch (err) {
     document.getElementById("productGrid").innerHTML =
-      `<div class="alert alert-danger">Không tải được menu: ${err.message}</div>`;
+      `<div class="alert alert-danger">Không tải được menu: ${escapeHtml(err.message)}</div>`;
   }
 
   await loadPromoEventsAndCustomerContext();

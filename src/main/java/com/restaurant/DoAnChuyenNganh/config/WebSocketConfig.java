@@ -19,7 +19,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         // Client (SockJS) sẽ connect vào: ws://host:port/ws
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns("*") // cùng origin (Thymeleaf) nên an toàn; siết domain cụ thể khi deploy
                 .withSockJS(); // fallback cho trình duyệt/mạng chặn WebSocket thuần
     }
 
