@@ -10,6 +10,8 @@ const state = {
   editingProductId: null,
 };
 
+const DEFAULT_PRODUCT_IMAGE = "/images/products/product-placeholder.svg";
+
 let categoryModal;
 let productModal;
 
@@ -176,9 +178,10 @@ function renderProductsTable() {
           ? '<span class="badge text-bg-success">Đang bán</span>'
           : '<span class="badge text-bg-secondary">Hết hàng</span>';
           
-      const imgCell = p.imageUrl 
-        ? `<img src="${p.imageUrl}" style="width: 40px; height: 40px; object-fit: cover; border-radius: 4px;">`
-        : `<div class="bg-light text-muted d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; border-radius: 4px; font-size: 10px;">No IMG</div>`;
+      const imageUrl = typeof p.imageUrl === "string" && /^(https?:\/\/|\/)/i.test(p.imageUrl)
+        ? p.imageUrl
+        : DEFAULT_PRODUCT_IMAGE;
+      const imgCell = `<img class="product-list-image" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(p.name)}" data-product-image-url="${escapeHtml(imageUrl)}" style="width: 40px; height: 40px; object-fit: cover; border-radius: 4px;">`;
 
       return `
       <tr>
@@ -194,6 +197,15 @@ function renderProductsTable() {
       </tr>`;
     })
     .join("");
+
+  tbody.querySelectorAll("img.product-list-image").forEach((image) => {
+    image.addEventListener("error", () => {
+      if (image.dataset.fallbackApplied) return;
+      console.warn("Không tải được ảnh sản phẩm:", image.dataset.productImageUrl);
+      image.dataset.fallbackApplied = "true";
+      image.src = DEFAULT_PRODUCT_IMAGE;
+    }, { once: true });
+  });
 
   tbody.querySelectorAll('[data-action="edit-product"]').forEach((btn) =>
     btn.addEventListener("click", () => openProductModal(Number(btn.dataset.id)))

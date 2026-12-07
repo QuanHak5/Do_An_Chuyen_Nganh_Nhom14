@@ -1,0 +1,226 @@
+.customer-page {
+  overflow-x: hidden;
+}
+
+.customer-page .customer-menu-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 210px);
+  gap: 10px;
+}
+
+.customer-page .menu-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.customer-page .menu-grid > p {
+  grid-column: 1 / -1;
+}
+
+.customer-page .menu-item-card {
+  min-width: 0;
+  height: 100%;
+  border-radius: 10px;
+  box-shadow: 0 3px 12px rgba(31, 27, 22, 0.07);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.customer-page .menu-item-img {
+  aspect-ratio: 16 / 10;
+  height: auto;
+}
+
+.customer-page .menu-item-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.customer-page .menu-item-name {
+  display: -webkit-box;
+  min-height: 2.8em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.customer-page .menu-item-body > .d-flex {
+  margin-top: auto !important;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.customer-page .add-to-cart-btn {
+  min-height: 44px;
+}
+
+.customer-page main {
+  padding-bottom: 6.5rem !important;
+}
+
+.customer-page .category-tab {
+  min-height: 40px;
+  padding-inline: 14px;
+}
+
+.customer-page #categoryTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.customer-page .cart-fab {
+  max-width: calc(100vw - 24px);
+}
+
+.customer-orders-page .customer-orders-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.customer-orders-page .customer-orders-controls .form-select {
+  width: auto;
+  min-width: 180px;
+}
+
+.customer-orders-page .customer-order-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(31, 27, 22, 0.08);
+  min-width: 0;
+}
+
+.customer-orders-page .customer-order-card .card-body {
+  overflow-wrap: anywhere;
+}
+
+.customer-orders-page #orderDetailModal .modal-content {
+  max-height: calc(100vh - 1rem);
+  max-height: calc(100dvh - 1rem);
+}
+
+.customer-orders-page #orderDetailModal .modal-body {
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.customer-orders-page #orderDetailModal .table-responsive {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+
+.customer-orders-page #orderDetailModal .modal-footer .btn,
+.customer-orders-page .customer-order-card .btn {
+  min-height: 42px;
+}
+
+.customer-page #cartDrawer {
+  max-width: min(100vw, 460px);
+  height: 100vh;
+  height: 100dvh;
+}
+
+.customer-page #cartDrawer .offcanvas-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 992px) {
+  .customer-page .menu-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .customer-page .menu-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 575.98px) {
+  .customer-page .customer-menu-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .customer-page .menu-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-page .cart-fab {
+    right: 12px;
+    bottom: 12px;
+    padding: 12px 16px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .customer-page .navbar .container {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .customer-page #authArea {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .customer-page #authArea .btn {
+    margin-right: 0 !important;
+    min-height: 38px;
+  }
+
+  .customer-orders-page .customer-orders-controls {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .customer-orders-page .customer-orders-controls .form-select {
+    width: 100%;
+  }
+
+  .customer-orders-page .navbar .container {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .customer-orders-page .navbar .container > .d-flex {
+    flex-wrap: wrap;
+    gap: 8px !important;
+  }
+
+  .customer-orders-page #orderDetailModal .modal-dialog {
+    margin: 0.5rem;
+  }
+
+  .customer-orders-page #orderDetailModal .table {
+    min-width: 480px;
+  }
+
+  .customer-orders-page .navbar .container {
+    padding-block: 8px;
+  }
+
+  .customer-orders-page .customer-order-card .card-header {
+    align-items: flex-start !important;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .customer-page .menu-item-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(31, 27, 22, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .customer-page .menu-item-card {
+    transition: none;
+  }
+}

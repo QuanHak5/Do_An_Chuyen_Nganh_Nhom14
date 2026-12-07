@@ -25,6 +25,8 @@ const state = {
   categories: [],
   products: [],
   selectedCategoryId: "ALL",
+  searchTerm: "",
+  sortOrder: "default",
   cart: [], // { productId, name, price, quantity }
 };
 
@@ -50,7 +52,10 @@ function escapeHtml(str) {
 function loadCartFromStorage() {
   try {
     const raw = localStorage.getItem(CART_KEY);
-    state.cart = raw ? JSON.parse(raw) : [];
+    const savedCart = raw ? JSON.parse(raw) : [];
+    state.cart = Array.isArray(savedCart) ? savedCart.filter((item) => item && item.productId != null &&
+      Number.isFinite(Number(item.price)) && Number(item.quantity) > 0)
+      .map((item) => ({ ...item, price: Number(item.price), quantity: Number(item.quantity) })) : [];
   } catch (err) {
     state.cart = [];
   }
@@ -89,9 +94,9 @@ async function loadMenu() {
   if (!Array.isArray(categories) || !Array.isArray(allProducts)) {
     throw new Error("Dữ liệu thực đơn không hợp lệ.");
   }
-  state.categories = categories;
+  state.categories = categories.filter((category) => category?.id != null);
   // Khách chỉ nên thấy món đang bán
-  state.products = allProducts.filter((p) => p.status === "AVAILABLE");
+  state.products = Array.isArray(allProducts) ? allProducts.filter((p) => p && p.status === "AVAILABLE") : [];
 }
 
 // ========================================
@@ -120,7 +125,7 @@ function renderAuthArea() {
 // ========================================
 function renderCategoryTabs() {
   const container = document.getElementById("categoryTabs");
-  const tabs = [{ id: "ALL", name: "Tất cả" }, ...state.categories];
+  const tabs = [{ id: "ALL", name: "Tất cả món ăn" }, ...state.categories];
 
   container.innerHTML = tabs
     .map(
@@ -128,7 +133,7 @@ function renderCategoryTabs() {
       <button type="button"
         class="category-tab ${state.selectedCategoryId === cat.id ? "category-tab--active" : ""}"
         aria-pressed="${state.selectedCategoryId === cat.id}"
-        data-category-id="${cat.id}">
+        data-category-id="${escapeHtml(cat.id)}">
         ${escapeHtml(cat.name)}
       </button>`
     )
@@ -147,13 +152,19 @@ function renderCategoryTabs() {
 
 function renderProductGrid() {
   const container = document.getElementById("productGrid");
-  const filtered =
+  let filtered =
     state.selectedCategoryId === "ALL"
       ? state.products
-      : state.products.filter((p) => p.category && p.category.id === state.selectedCategoryId);
+      : state.products.filter((p) => p.category && String(p.category.id) === String(state.selectedCategoryId));
+  if (state.searchTerm) {
+    filtered = filtered.filter((p) => String(p.name || "").toLocaleLowerCase("vi").includes(state.searchTerm));
+  }
+  if (state.sortOrder === "price-asc") filtered = [...filtered].sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+  if (state.sortOrder === "price-desc") filtered = [...filtered].sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
 
   if (filtered.length === 0) {
-    container.innerHTML = `<p class="home-menu-state" role="status">Chưa có món nào trong danh mục này.</p>`;
+    const hasProducts = state.products.length > 0;
+    container.innerHTML = `<p class="home-menu-state" role="status">${hasProducts ? "Không tìm thấy món phù hợp với lựa chọn của bạn." : "Hiện chưa có món ăn nào đang được phục vụ."}</p>`;
     return;
   }
 
@@ -161,7 +172,7 @@ function renderProductGrid() {
     .map((p) => {
       const inCart = state.cart.find((i) => i.productId === p.id);
       const initials = escapeHtml(p.name.trim().charAt(0).toLocaleUpperCase("vi-VN"));
-      const image = p.imageUrl
+      const image = typeof p.imageUrl === "string" && /^(https?:\/\/|\/)/i.test(p.imageUrl)
         ? `<img src="${escapeHtml(p.imageUrl)}" alt="" loading="lazy" decoding="async" class="menu-item-img" />`
         : "";
       return `
@@ -231,6 +242,7 @@ async function renderMenu() {
 // GIỎ HÀNG
 // ========================================
 function addToCart(product) {
+  if (!product || product.id == null) return;
   const existing = state.cart.find((i) => i.productId === product.id);
   if (existing) {
     existing.quantity += 1;
@@ -720,6 +732,15 @@ async function submitReservation() {
   if (savedInfo.deliveryAddress) document.getElementById("checkoutAddress").value = savedInfo.deliveryAddress;
 
   document.getElementById("checkoutSubmitBtn").addEventListener("click", submitOrder);
+  document.getElementById("productSearch").addEventListener("input", (event) => {
+    state.searchTerm = event.target.value.trim().toLocaleLowerCase("vi");
+    renderProductGrid();
+  });
+  document.getElementById("productSort").addEventListener("change", (event) => {
+    state.sortOrder = event.target.value;
+    renderProductGrid();
+  });
+
   renderCartBadge();
   renderCartDrawer();
   // Giỏ hàng đã lưu vẫn dùng được khi thực đơn tải chậm hoặc gặp lỗi.

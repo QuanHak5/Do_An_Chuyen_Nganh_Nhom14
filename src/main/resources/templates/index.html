@@ -48,6 +48,16 @@
         <section class="home-menu" id="thuc-don" aria-labelledby="menuTitle">
           <div class="container">
             <h2 id="menuTitle" tabindex="-1">Thực đơn</h2>
+            <div class="home-menu-controls">
+              <label class="visually-hidden" for="productSearch">Tìm món ăn</label>
+              <input type="search" id="productSearch" class="form-control" placeholder="Tìm món ăn…" autocomplete="off" />
+              <label class="visually-hidden" for="productSort">Sắp xếp món ăn</label>
+              <select id="productSort" class="form-select">
+                <option value="default">Mặc định</option>
+                <option value="price-asc">Giá tăng dần</option>
+                <option value="price-desc">Giá giảm dần</option>
+              </select>
+            </div>
             <div id="categoryTabs" class="category-tabs" role="group" aria-label="Danh mục món ăn"></div>
             <div id="productGrid" class="menu-grid" aria-busy="true">
               <p class="home-menu-state" role="status">Đang tải thực đơn…</p>
