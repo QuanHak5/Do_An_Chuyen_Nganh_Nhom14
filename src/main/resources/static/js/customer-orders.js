@@ -1,4 +1,40 @@
 let myOrdersData = [];
+let activeOrderFilter = "ALL";
+
+const STATUS_META = {
+    PENDING: { label: "Mới đặt", badgeClass: "text-bg-warning" },
+    COOKING: { label: "Đang nấu", badgeClass: "text-bg-info" },
+    SERVED: { label: "Đã lên món", badgeClass: "text-bg-primary" },
+    PAID: { label: "Đã thanh toán", badgeClass: "text-bg-primary" },
+    DELIVERING: { label: "Đang giao", badgeClass: "text-bg-warning" },
+    DELIVERED: { label: "Đã giao", badgeClass: "text-bg-success" },
+    CANCELLED: { label: "Đã hủy", badgeClass: "text-bg-danger" },
+};
+
+function parseDeliveryAddress(raw) {
+    if (!raw) return { address: "Không ghi rõ địa chỉ", coords: null };
+    const m = raw.match(/\[GPS:\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\]/i);
+    if (!m) return { address: raw, coords: null };
+    return {
+        address: raw.replace(m[0], "").trim() || `${m[1]},${m[2]}`,
+        coords: `${m[1]},${m[2]}`,
+    };
+}
+
+function renderDeliveryStepper(order) {
+    if (order.orderType !== "DELIVERY" || order.status === "CANCELLED") return "";
+    const stepMap = { PENDING: 1, PAID: 1, COOKING: 2, SERVED: 2, DELIVERING: 3, DELIVERED: 4 };
+    const currentStep = stepMap[order.status] || 1;
+    const steps = ["Đã đặt", "Đang làm", "Đang giao", "Hoàn tất"];
+    return `
+      <div class="order-stepper mb-3">
+        ${steps.map((label, idx) => {
+            const stepNum = idx + 1;
+            const cls = stepNum < currentStep ? "is-done" : stepNum === currentStep ? "is-current" : "";
+            return `<div class="order-step ${cls}"><span class="order-step-dot"></span><span class="order-step-label">${label}</span></div>`;
+        }).join("")}
+      </div>`;
+}
 
 function formatMoney(value) {
     return Number(value || 0).toLocaleString("vi-VN") + " đ";
@@ -37,20 +73,20 @@ function canCancelReservation(order) {
 function renderReservationBlock(order) {
   if (order.orderType !== "RESERVATION" || order.status !== "PENDING") return "";
 
-  const timeLine = `<div class="small mb-2" style="color:#8540f5;font-weight:600;">
-      📅 Giờ hẹn: ${formatDateTime(order.reservationTime)}
+  const timeLine = `<div class="small mb-2" style="color:var(--primary-dark);font-weight:600;">
+      <i class="bi bi-calendar-event me-1"></i>Giờ hẹn: ${formatDateTime(order.reservationTime)}
       ${order.diningTable ? ` · ${escapeHtml(order.diningTable.name)}` : " · Chờ nhà hàng xếp bàn"}
     </div>`;
 
   if (canCancelReservation(order)) {
     return `${timeLine}
       <button class="btn btn-sm btn-outline-danger w-100 fw-bold mb-2" onclick="cancelMyReservation(${order.id})">
-        ❌ Hủy đặt bàn
+        <i class="bi bi-x-circle me-1"></i>Hủy đặt bàn
       </button>`;
   }
 
   return `${timeLine}
-    <button class="btn btn-sm btn-outline-secondary w-100 mb-1" disabled>❌ Hủy đặt bàn</button>
+    <button class="btn btn-sm btn-outline-secondary w-100 mb-1" disabled><i class="bi bi-x-circle me-1"></i>Hủy đặt bàn</button>
     <div class="small text-muted mb-2">Chỉ hủy online được trước giờ hẹn ít nhất 1 giờ. Vui lòng gọi nhà hàng để được hỗ trợ.</div>`;
 }
 
@@ -113,44 +149,80 @@ async function loadMyOrders() {
 
         // Sắp xếp đơn mới nhất lên đầu
         myOrdersData = orders.sort((a, b) => new Date(b.orderTime) - new Date(a.orderTime));
-
-        container.innerHTML = myOrdersData.map(order => {
-            // Kiểm tra xem đơn đã kết thúc chưa
-            const isCompleted = order.status === 'DELIVERED' || order.status === 'CANCELLED';
-            const chatBtnClass = isCompleted ? 'btn-outline-secondary' : 'btn-success text-white';
-            const chatBtnText = isCompleted ? 'Xem tin nhắn' : '💬 Chat ngay';
-
-            return `
-            <div class="col-md-6 col-lg-4 mb-3">
-                <div class="card shadow-sm h-100 border-0" style="box-shadow: 0 4px 6px rgba(0,0,0,0.1) !important;">
-                    <div class="card-header d-flex justify-content-between align-items-center bg-white border-bottom-0 pt-3">
-                        <span class="fw-bold fs-5 text-primary">#${order.id}</span>
-                        <span class="badge bg-secondary fs-6">${order.status}</span>
-                    </div>
-                    <div class="card-body">
-                        <div class="small text-muted mb-2">🕒 ${formatDateTime(order.orderTime)}</div>
-                        <div class="small fw-bold text-danger mb-3 fs-6">Tổng: ${formatMoney(order.totalPrice)}</div>
-                        ${renderReservationBlock(order)}
-                        
-                        <!-- CHIA LÀM 2 NÚT BẤM -->
-                        <div class="d-flex gap-2">
-                            <button class="btn btn-sm btn-outline-primary w-100 fw-bold" onclick="showOrderDetail(${order.id})">
-                                Chi tiết
-                            </button>
-                            <!-- Nút Chat truyền kèm trạng thái đơn hàng trên URL -->
-                            <a href="/chat?orderId=${order.id}&status=${order.status}" class="btn btn-sm ${chatBtnClass} w-100 fw-bold">
-                                ${chatBtnText}
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `}).join("");
+        renderMyOrders();
 
     } catch (err) {
         console.error("Lỗi mạng/Code:", err);
         container.innerHTML = `<div class="col-12 alert alert-danger">Lỗi kết nối: ${err.message}</div>`;
     }
+}
+
+function renderMyOrders() {
+    const kpiTotal = document.getElementById("kpiTotalOrders");
+    const kpiActive = document.getElementById("kpiActiveOrders");
+    const kpiDone = document.getElementById("kpiDoneOrders");
+    if (kpiTotal) kpiTotal.textContent = myOrdersData.length;
+    if (kpiActive) {
+        kpiActive.textContent = myOrdersData.filter((o) =>
+            ["PENDING", "COOKING", "SERVED", "PAID", "DELIVERING"].includes(o.status)
+        ).length;
+    }
+    if (kpiDone) {
+        kpiDone.textContent = myOrdersData.filter((o) => o.status === "DELIVERED").length;
+    }
+
+    const container = document.getElementById("myOrdersList");
+    const filtered = myOrdersData.filter((order) => {
+        if (activeOrderFilter === "ALL") return true;
+        if (activeOrderFilter === "ACTIVE") return ["PENDING", "COOKING", "SERVED", "PAID"].includes(order.status);
+        if (activeOrderFilter === "DELIVERING") return order.status === "DELIVERING";
+        if (activeOrderFilter === "DONE") return ["DELIVERED", "CANCELLED"].includes(order.status);
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        container.innerHTML = `<div class="col-12"><div class="menu-empty-state">Không có đơn hàng nào trong mục này.</div></div>`;
+        return;
+    }
+
+    container.innerHTML = filtered.map(order => {
+        const isCompleted = order.status === 'DELIVERED' || order.status === 'CANCELLED';
+        const chatBtnClass = isCompleted ? 'btn-outline-secondary' : 'btn-success text-white';
+        const chatBtnText = isCompleted ? 'Xem tin nhắn' : '<i class="bi bi-chat-dots-fill me-1"></i>Chat ngay';
+        const meta = STATUS_META[order.status] || { label: order.status, badgeClass: "text-bg-secondary" };
+        const typeLabel = { DELIVERY: "Giao hàng", RESERVATION: "Đặt bàn", DINE_IN: "Tại bàn" }[order.orderType] || order.orderType;
+        const { address, coords } = parseDeliveryAddress(order.deliveryAddress);
+
+        return `
+        <div class="col-md-6 col-lg-4">
+            <div class="card order-history-card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center bg-white border-bottom-0 pt-3">
+                    <div>
+                        <span class="fw-bold fs-5 text-dark">#${order.id}</span>
+                        <span class="badge bg-light text-dark border ms-1">${typeLabel}</span>
+                    </div>
+                    <span class="badge ${meta.badgeClass}">${meta.label}</span>
+                </div>
+                <div class="card-body d-flex flex-column">
+                    <div class="small text-muted mb-2"><i class="bi bi-clock me-1"></i>${formatDateTime(order.orderTime)}</div>
+                    ${renderDeliveryStepper(order)}
+                    ${order.orderType === 'DELIVERY' ? `<div class="small text-muted mb-2 text-truncate" title="${escapeHtml(address)}"><i class="bi bi-geo-alt-fill me-1 text-danger"></i>${escapeHtml(address)} ${coords ? '<span class="text-success fw-semibold">(GPS)</span>' : ''}</div>` : ''}
+                    <div class="fw-bold text-danger mb-2 fs-6" style="font-variant-numeric: tabular-nums;">Tổng: ${formatMoney(order.totalPrice)}</div>
+                    ${order.voucherCode ? `<div class="small text-success mb-2"><i class="bi bi-ticket-perforated me-1"></i>Voucher ${escapeHtml(order.voucherCode)} (-${formatMoney(order.discountAmount)})</div>` : ''}
+                    ${order.paymentMethod ? `<div class="small text-muted mb-2"><i class="bi bi-credit-card me-1"></i>${escapeHtml(order.paymentMethod)}</div>` : ''}
+                    ${renderReservationBlock(order)}
+                    <div class="d-flex gap-2 mt-auto">
+                        <button class="btn btn-sm btn-outline-primary w-100 fw-bold" onclick="showOrderDetail(${order.id})">
+                            Chi tiết
+                        </button>
+                        <a href="/chat?orderId=${order.id}&status=${order.status}" class="btn btn-sm ${chatBtnClass} w-100 fw-bold">
+                            ${chatBtnText}
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `}).join("");
 }
 
 // Hiển thị Modal chi tiết
@@ -160,18 +232,24 @@ function showOrderDetail(orderId) {
 
     document.getElementById('modalOrderId').textContent = `#${order.id}`;
     document.getElementById('modalOrderTime').textContent = formatDateTime(order.orderTime);
-    document.getElementById('modalOrderStatus').textContent = order.status;
+    document.getElementById('modalOrderStatus').textContent = (STATUS_META[order.status]?.label) || order.status;
     document.getElementById('modalOrderType').textContent =
         { DELIVERY: 'Giao hàng', RESERVATION: 'Đặt bàn trước', DINE_IN: 'Tại bàn' }[order.orderType] || order.orderType;
-    document.getElementById('modalOrderNote').textContent = escapeHtml(order.note || 'Không có');
+    document.getElementById('modalOrderNote').textContent = order.note || 'Không có';
     
-    let addressInfo = "Không có thông tin";
+    let addressInfoHtml = "Không có thông tin";
     if (order.orderType === 'DELIVERY') {
-        addressInfo = escapeHtml(order.deliveryAddress || 'Không ghi rõ địa chỉ');
+        const parsed = parseDeliveryAddress(order.deliveryAddress);
+        if (parsed.coords) {
+            const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(parsed.coords)}`;
+            addressInfoHtml = `${escapeHtml(parsed.address)} <a href="${gmaps}" target="_blank" rel="noopener" class="ms-1 badge text-bg-success text-decoration-none"><i class="bi bi-geo-alt-fill me-1"></i>Mở Google Maps</a>`;
+        } else {
+            addressInfoHtml = escapeHtml(parsed.address);
+        }
     } else if (order.diningTable) {
-        addressInfo = `Bàn: ${escapeHtml(order.diningTable.name)}`;
+        addressInfoHtml = `Bàn: ${escapeHtml(order.diningTable.name)}`;
     }
-    document.getElementById('modalOrderAddress').textContent = addressInfo;
+    document.getElementById('modalOrderAddress').innerHTML = addressInfoHtml;
     
     document.getElementById('modalOrderDriver').textContent = order.driver ? escapeHtml(order.driver.fullName || order.driver.username) : 'Chưa phân công';
 
@@ -220,6 +298,16 @@ function connectWebSocket() {
 
     document.getElementById("currentUserLabel").textContent = `Xin chào, ${currentUser.username}`;
     document.getElementById("logoutBtn").addEventListener("click", logout);
+
+    document.querySelectorAll("[data-order-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            activeOrderFilter = btn.dataset.orderFilter;
+            document.querySelectorAll("[data-order-filter]").forEach((b) =>
+                b.classList.toggle("category-tab--active", b === btn)
+            );
+            renderMyOrders();
+        });
+    });
 
     await loadMyOrders();
     connectWebSocket();

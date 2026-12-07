@@ -69,6 +69,18 @@ public class Order {
     @Column(name = "total_price")
     private Double totalPrice = 0.0;
 
+    @Column(name = "subtotal_price")
+    private Double subtotalPrice;
+
+    @Column(name = "discount_amount")
+    private Double discountAmount = 0.0;
+
+    @Column(name = "voucher_code", length = 40)
+    private String voucherCode;
+
+    @Column(name = "payment_method", length = 40)
+    private String paymentMethod;
+
     // --- GETTER & SETTER ---
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
@@ -108,6 +120,18 @@ public class Order {
 
     public Double getTotalPrice() { return totalPrice; }
     public void setTotalPrice(Double totalPrice) { this.totalPrice = totalPrice; }
+
+    public Double getSubtotalPrice() { return subtotalPrice; }
+    public void setSubtotalPrice(Double subtotalPrice) { this.subtotalPrice = subtotalPrice; }
+
+    public Double getDiscountAmount() { return discountAmount != null ? discountAmount : 0.0; }
+    public void setDiscountAmount(Double discountAmount) { this.discountAmount = discountAmount; }
+
+    public String getVoucherCode() { return voucherCode; }
+    public void setVoucherCode(String voucherCode) { this.voucherCode = voucherCode; }
+
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
 
     public LocalDateTime getReservationTime() { return reservationTime; }
     public void setReservationTime(LocalDateTime reservationTime) { this.reservationTime = reservationTime; }

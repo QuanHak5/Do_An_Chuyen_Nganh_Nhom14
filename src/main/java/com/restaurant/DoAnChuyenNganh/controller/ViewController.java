@@ -71,4 +71,9 @@ public class ViewController {
     public String customerOrders() {
         return "customer-orders"; // Trả về file customer-orders.html
     }
+
+    @GetMapping("/account")
+    public String customerAccount() {
+        return "account";
+    }
 }

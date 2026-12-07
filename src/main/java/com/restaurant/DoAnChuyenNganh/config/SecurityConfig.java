@@ -59,7 +59,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,
                     "/", "/login", "/register", "/dashboard", "/pos", "/menu", "/driver",
                     "/admin/employees", "/chat", "/admin/orders", "/admin/products", 
-                    "/admin/categories", "/admin/tables", "/customer-orders"
+                    "/admin/categories", "/admin/tables", "/customer-orders", "/account"
                 ).permitAll()
 
                 // 2. Mở file tĩnh CSS/JS
@@ -76,7 +76,7 @@ public class SecurityConfig {
                 // 4. Các API không cần đăng nhập
                 .requestMatchers("/api/accounts/register", "/api/accounts/login", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
                 .requestMatchers("/api/payment/vnpay_return").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**", "/api/vouchers/events").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/images/upload").permitAll() // <--- ĐÃ MỞ KHOÁ API TẢI ẢNH CLOUDINARY Ở ĐÂY
 
                 // 5. Phân quyền API Accounts
