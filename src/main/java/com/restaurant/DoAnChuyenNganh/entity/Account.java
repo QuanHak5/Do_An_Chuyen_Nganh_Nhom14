@@ -2,6 +2,7 @@ package com.restaurant.DoAnChuyenNganh.entity;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.restaurant.DoAnChuyenNganh.entity.enums.Role;
+import com.restaurant.DoAnChuyenNganh.entity.enums.RoleConverter;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 
@@ -54,7 +55,7 @@ public class Account {
     @Column(name = "loyalty_points")
     private Integer loyaltyPoints = 0;
 
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = RoleConverter.class)
     @Column(nullable = false)
     private Role role = Role.CUSTOMER;
 

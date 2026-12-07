@@ -39,9 +39,26 @@ function escapeHtml(str) {
     return String(str).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
+function apiErrorMessage(response, body) {
+    if (response.status === 401 || response.status === 403) return "Phiên đăng nhập đã hết hạn hoặc tài khoản không có quyền xem danh sách đơn hàng.";
+    if (response.status >= 500) return `Máy chủ gặp lỗi khi tải đơn hàng (HTTP ${response.status}). Vui lòng kiểm tra log máy chủ.`;
+    if (typeof body === "string" && body.trim() && !/<[a-z][\s\S]*>/i.test(body) && !/exception|stack trace/i.test(body)) return body.trim().slice(0, 180);
+    return `Không tải được đơn hàng (HTTP ${response.status}).`;
+}
+
+function showOrdersError(message) {
+    currentOrders = [];
+    totalPages = 0;
+    document.getElementById("pagination").innerHTML = "";
+    document.getElementById("ordersTableBody").innerHTML =
+        `<tr><td colspan="7" class="text-center text-danger py-4">${escapeHtml(message)}</td></tr>`;
+}
+
 // Tải danh sách đơn hàng có phân trang
 async function loadOrders(page = 0) {
     const tbody = document.getElementById("ordersTableBody");
+    const search = document.getElementById("searchInput");
+    search.disabled = true;
     tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Đang tải dữ liệu...</td></tr>`;
 
     try {
@@ -49,7 +66,15 @@ async function loadOrders(page = 0) {
         const pageData = await readBody(response);
 
         if (!response.ok) {
-            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Lỗi: ${pageData}</td></tr>`;
+            showOrdersError(apiErrorMessage(response, pageData));
+            return;
+        }
+
+        if (!pageData || typeof pageData !== "object" || !Array.isArray(pageData.content) ||
+            !Number.isInteger(pageData.number) || pageData.number < 0 ||
+            !Number.isInteger(pageData.totalPages) || pageData.totalPages < 0 ||
+            !pageData.content.every((order) => order && typeof order === "object")) {
+            showOrdersError("API trả dữ liệu phân trang sai định dạng; danh sách chưa được hiển thị.");
             return;
         }
 
@@ -57,19 +82,29 @@ async function loadOrders(page = 0) {
         totalPages = pageData.totalPages;
         currentOrders = pageData.content; // Lưu lại để dùng cho Modal
 
-        renderTable(currentOrders);
+        renderFilteredOrders();
         renderPagination();
+        search.disabled = false;
     } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Lỗi kết nối: ${err.message}</td></tr>`;
+        showOrdersError(`Không thể tải danh sách đơn hàng. ${err.message || "Vui lòng thử lại sau."}`);
     }
 }
 
+function renderFilteredOrders() {
+    const keyword = document.getElementById("searchInput").value.trim().toLocaleLowerCase("vi-VN");
+    const matches = currentOrders.filter(order =>
+        [order.id, order.customerName, order.diningTable?.name].some(value =>
+            String(value ?? "").toLocaleLowerCase("vi-VN").includes(keyword)));
+    renderTable(matches, keyword);
+}
+
 // Render dữ liệu ra bảng
-function renderTable(orders) {
+function renderTable(orders, keyword = "") {
     const tbody = document.getElementById("ordersTableBody");
 
     if (!orders || orders.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Chưa có đơn hàng nào.</td></tr>`;
+        const message = keyword ? "Trang này không có đơn phù hợp." : "Chưa có đơn hàng nào.";
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">${message}</td></tr>`;
         return;
     }
 
@@ -212,6 +247,7 @@ function renderPagination() {
     document.getElementById("currentUserLabel").textContent = `${currentUser.username} (${currentUser.role})`;
     document.getElementById("logoutBtn").addEventListener("click", logout);
     document.getElementById("refreshBtn").addEventListener("click", () => loadOrders(currentPage));
+    document.getElementById("searchInput").addEventListener("input", renderFilteredOrders);
 
     await loadOrders(0);
 })();

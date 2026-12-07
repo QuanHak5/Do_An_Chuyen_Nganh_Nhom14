@@ -667,3 +667,10 @@
     transition: none;
   }
 }
+
+.customer-page .home-menu-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, 12rem);
+  gap: .55rem;
+  margin-bottom: .75rem;
+}

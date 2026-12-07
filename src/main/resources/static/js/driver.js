@@ -12,11 +12,9 @@
  *   VÀ driver.id. Ta lọc "đơn của tôi" bằng cách so driver.username với username
  *   trong token, và khi cần gọi API xác nhận giao hàng (yêu cầu driverId dạng số),
  *   ta lấy driverId ngay từ order.driver.id của chính đơn đó - không cần tra cứu gì thêm.
- * - GET /api/orders hiện trả về TẤT CẢ đơn hàng cho bất kỳ ai đã đăng nhập (không
- *   giới hạn theo role trong SecurityConfig), nghĩa là tài khoản DRIVER hiện có thể
- *   nhìn thấy toàn bộ đơn hàng của mọi khách, kể cả đơn chưa/không được giao cho
- *   mình. Đây là một lỗ hổng thật của Backend, tôi lọc ở Frontend cho đúng nghiệp vụ,
- *   nhưng đây không phải là biện pháp bảo mật - Backend nên giới hạn lại API này.
+ * - OrderService.getAllOrders() hiện truy vấn riêng đơn được phân công cho username
+ *   hiện tại khi role là DRIVER. Frontend vẫn lọc lại theo driver.username để chỉ
+ *   hiển thị đúng đơn tài xế hiện tại.
  */
 
 const state = {
@@ -44,16 +42,38 @@ function formatTime(isoString) {
   return date.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 }
 
+function getApiErrorMessage(response, body) {
+  if (response.status === 401 || response.status === 403) return "Tài khoản tài xế không có quyền tải đơn hàng hoặc phiên đăng nhập đã hết hạn.";
+  if (response.status >= 500) return "Máy chủ đang gặp lỗi khi tải đơn hàng. Vui lòng thử lại sau.";
+  if (typeof body === "string" && body.trim() && !/<[a-z][\s\S]*>/i.test(body) && !/exception|stack trace/i.test(body)) {
+    return body.trim().slice(0, 180);
+  }
+  return `Không tải được đơn hàng (HTTP ${response.status}).`;
+}
+
 // ========================================
 // TẢI ĐƠN HÀNG - lọc "đơn của tôi" bằng driver.username
 // ========================================
 async function loadMyOrders() {
   const response = await apiFetch("/orders");
-  const allOrders = await readBody(response);
+  const body = await readBody(response);
+  if (!response.ok) throw new Error(getApiErrorMessage(response, body));
+  if (!Array.isArray(body)) throw new Error("API đơn hàng trả dữ liệu sai định dạng; cần một danh sách đơn hàng.");
 
-  state.orders = allOrders.filter(
-    (o) => o.orderType === "DELIVERY" && o.driver && o.driver.username === state.currentUser.username
+  state.orders = body.filter(
+    (order) => order && order.orderType === "DELIVERY" && order.driver && order.driver.username === state.currentUser.username
   );
+}
+
+async function refreshMyOrders() {
+  const container = document.getElementById("orderList");
+  try {
+    await loadMyOrders();
+    renderTabs();
+    renderOrderList();
+  } catch (error) {
+    container.innerHTML = `<div class="alert alert-danger m-3">${escapeHtml(error.message || "Không tải được đơn hàng.")}</div>`;
+  }
 }
 
 function getVisibleOrders() {
@@ -199,9 +219,7 @@ async function confirmDelivered(orderId) {
       return;
     }
 
-    await loadMyOrders();
-    renderTabs();
-    renderOrderList();
+    await refreshMyOrders();
   } catch (err) {
     alert("Lỗi kết nối: " + err.message);
   }
@@ -229,17 +247,8 @@ async function confirmDelivered(orderId) {
     renderOrderList();
   });
   document.getElementById("refreshBtn").addEventListener("click", async () => {
-    await loadMyOrders();
-    renderTabs();
-    renderOrderList();
+    await refreshMyOrders();
   });
 
-  try {
-    await loadMyOrders();
-    renderTabs();
-    renderOrderList();
-  } catch (err) {
-    document.getElementById("orderList").innerHTML =
-      `<div class="alert alert-danger m-3">Không tải được đơn hàng: ${err.message}</div>`;
-  }
+  await refreshMyOrders();
 })();
