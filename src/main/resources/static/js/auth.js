@@ -156,6 +156,15 @@ async function readList(response) {
 
 const RESTAURANT_TIME_ZONE = "Asia/Ho_Chi_Minh";
 
+function parseDeliveryAddress(raw) {
+  if (!raw) return { address: "Không ghi rõ địa chỉ", coords: null };
+  const gpsTag = /\[GPS:\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\]/i;
+  const match = raw.match(gpsTag);
+  if (!match) return { address: raw, coords: null };
+  const coords = `${match[1]},${match[2]}`;
+  return { address: raw.replace(gpsTag, "").trim() || coords, coords };
+}
+
 function parseRestaurantTime(value) {
   // API LocalDateTime values represent modern Vietnam time (UTC+07).
   const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);

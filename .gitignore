@@ -1,5 +1,8 @@
 HELP.md
 .local/
+/.vs/
+/debug.log
+/evidence/
 .env
 .env.*
 !.env.example

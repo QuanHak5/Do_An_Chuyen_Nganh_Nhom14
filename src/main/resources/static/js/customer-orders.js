@@ -11,16 +11,6 @@ const STATUS_META = {
     CANCELLED: { label: "Đã hủy", badgeClass: "text-bg-danger" },
 };
 
-function parseDeliveryAddress(raw) {
-    if (!raw) return { address: "Không ghi rõ địa chỉ", coords: null };
-    const m = raw.match(/\[GPS:\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\]/i);
-    if (!m) return { address: raw, coords: null };
-    return {
-        address: raw.replace(m[0], "").trim() || `${m[1]},${m[2]}`,
-        coords: `${m[1]},${m[2]}`,
-    };
-}
-
 function renderDeliveryStepper(order) {
     if (order.orderType !== "DELIVERY" || order.status === "CANCELLED") return "";
     const stepMap = { PENDING: 1, PAID: 1, COOKING: 2, SERVED: 2, DELIVERING: 3, DELIVERED: 4 };

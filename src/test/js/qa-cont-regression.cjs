@@ -13,7 +13,93 @@ function page(file, extra = {}) {
   return code => vm.runInContext(code, ctx);
 }
 
+function fakeElements() {
+  const elements = new Map();
+  return {
+    getElementById(id) {
+      if (!elements.has(id)) {
+        const classes = new Set();
+        elements.set(id, {
+          classList: {
+            add: value => classes.add(value),
+            remove: value => classes.delete(value),
+            toggle: (value, force) => force ? classes.add(value) : classes.delete(value),
+            contains: value => classes.has(value)
+          },
+          querySelectorAll: () => []
+        });
+      }
+      return elements.get(id);
+    }
+  };
+}
+
 const cases = {
+  async 'checkout accepts a confirmed GPS pin when address lookup returns nothing'() {
+    const document = fakeElements(), requests = [], alerts = [];
+    const fields = {checkoutName: 'Khách thử', checkoutPhone: '0912345678', checkoutAddress: '',
+      checkoutLocationNote: 'Cổng xanh', checkoutNote: ''};
+    for (const [id, value] of Object.entries(fields)) document.getElementById(id).value = value;
+    const run = page('customer.js', {document, alert: message => alerts.push(message),
+      fetch: async () => ({ok: false}),
+      request: async (url, options) => {
+        requests.push({url, ...JSON.parse(options.body)});
+        return {ok: true, text: async () => '{"id":42,"totalPrice":50000}'};
+      }});
+    run(`isLoggedIn = () => true; isTokenExpired = () => false;
+      saveCustomerInfo = saveCartToStorage = clearAppliedVoucher = renderProductGrid =
+        renderCartBadge = renderCartDrawer = showOrderSuccessBanner = () => {};
+      cartOffcanvas = {hide(){}};
+      apiFetch = (url, options) => options ? request(url, options) : Promise.resolve({ok:false});
+      state.selectedPayment = 'COD'; state.cart = [{productId: 1, quantity: 1}];
+      state.location = {lat: 10.77672, lng: 106.70098};`);
+    assert.equal(await run('reverseGeocode(state.location.lat, state.location.lng)'), null);
+    await run('submitOrder()');
+    assert.equal(requests.length, 1, alerts.join(' / '));
+    assert.deepEqual(alerts, []);
+    assert.equal(requests[0].url, '/orders');
+    assert.equal(requests[0].paymentMethod, 'COD');
+    assert.match(requests[0].deliveryAddress, /\[GPS: 10\.77672,106\.70098\]$/);
+    assert.equal(requests[0].note, 'Định vị: Cổng xanh');
+
+    const driver = page('driver.js', {order: {id: 42, deliveryAddress: requests[0].deliveryAddress}});
+    assert.match(driver('renderOrderCard(order)'), /maps\/search\/\?api=1&query=10\.77672%2C106\.70098/);
+    assert.match(driver('renderOrderCard({...order, deliveryAddress:"10 Đường A"})'), /query=10%20%C4%90%C6%B0%E1%BB%9Dng%20A/);
+
+    assert.equal(document.getElementById('checkoutAddress').value, '');
+    run('state.cart = [{productId: 1, quantity: 1}]');
+    document.getElementById('checkoutAddress').value = '10 Đường A';
+    await run('submitOrder()');
+    assert.equal(requests[1].deliveryAddress, '10 Đường A [GPS: 10.77672,106.70098]');
+
+    run('state.cart = [{productId: 1, quantity: 1}]; state.location = null');
+    await run('submitOrder()');
+    assert.equal(requests[2].deliveryAddress, '10 Đường A');
+  },
+  async 'checkout focuses the specific missing delivery field'() {
+    const document = fakeElements(), alerts = [];
+    let focused;
+    for (const id of ['checkoutName', 'checkoutPhone', 'checkoutAddress', 'checkoutLocationNote', 'checkoutNote']) {
+      const field = document.getElementById(id);
+      field.value = '';
+      field.focus = () => { focused = id; };
+    }
+    const run = page('customer.js', {document, alert: message => alerts.push(message)});
+    run(`isLoggedIn = () => true; isTokenExpired = () => false;
+      apiFetch = () => { throw new Error('Missing data must not submit'); };
+      state.cart = [{productId: 1, quantity: 1}]; state.location = {lat: 91, lng: 106.7};`);
+    await run('submitOrder()');
+    assert.equal(focused, 'checkoutName');
+    assert.match(alerts.at(-1), /họ và tên/i);
+    document.getElementById(focused).value = 'Khách thử';
+    await run('submitOrder()');
+    assert.equal(focused, 'checkoutPhone');
+    assert.match(alerts.at(-1), /số điện thoại/i);
+    document.getElementById(focused).value = '0912345678';
+    await run('submitOrder()');
+    assert.equal(focused, 'checkoutAddress');
+    assert.match(alerts.at(-1), /địa chỉ giao hàng hoặc ghim/i);
+  },
   'reservation cancellation uses Vietnam time on a browser in UTC'() {
     class Clock extends Date { static now() { return Date.parse('2026-11-30T10:00:00Z'); } }
     const run = page('customer-orders.js', {Date: Clock});

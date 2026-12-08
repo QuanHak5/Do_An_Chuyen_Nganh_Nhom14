@@ -359,11 +359,11 @@
         <div class="row g-2">
           <div class="col-md-6">
             <label for="checkoutName" class="form-label small mb-1">Họ và tên <span class="text-danger">*</span></label>
-            <input type="text" class="form-control form-control-sm" id="checkoutName" placeholder="Nhập họ tên" />
+            <input type="text" class="form-control form-control-sm" id="checkoutName" name="checkoutName" autocomplete="section-checkout shipping name" maxlength="100" placeholder="Nhập họ tên" />
           </div>
           <div class="col-md-6">
             <label for="checkoutPhone" class="form-label small mb-1">Số điện thoại <span class="text-danger">*</span></label>
-            <input type="tel" class="form-control form-control-sm" id="checkoutPhone" placeholder="VD: 0912345678" />
+            <input type="tel" class="form-control form-control-sm" id="checkoutPhone" name="checkoutPhone" autocomplete="section-checkout shipping tel" maxlength="20" placeholder="VD: 0912345678" />
           </div>
         </div>
       </section>
@@ -387,11 +387,14 @@
         <div id="checkoutAddressModeBar" class="d-none"></div>
 
         <div class="mb-2">
-          <label for="checkoutAddress" class="form-label small mb-1">Địa chỉ giao hàng <span class="text-danger">*</span></label>
+          <label for="checkoutAddress" class="form-label small mb-1">Địa chỉ giao hàng hoặc ghim GPS <span class="text-danger">*</span></label>
           <input
             type="text"
             class="form-control form-control-sm"
             id="checkoutAddress"
+            name="checkoutAddress"
+            autocomplete="section-checkout shipping street-address"
+            maxlength="255"
             placeholder="Bấm 'Định vị hiện tại' hoặc nhập số nhà, tên đường..."
           />
         </div>

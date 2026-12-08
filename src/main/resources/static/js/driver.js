@@ -96,8 +96,9 @@ function renderOrderCard(order) {
     )
     .join("");
 
+  const { address, coords } = parseDeliveryAddress(order.deliveryAddress);
   const mapsUrl = order.deliveryAddress
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.deliveryAddress)}`
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coords || address)}`
     : null;
 
   return `
@@ -112,7 +113,7 @@ function renderOrderCard(order) {
 
       <div class="driver-card-address mt-2">
         <div class="fw-semibold">${escapeHtml(order.customerName || "Khách hàng")}</div>
-        <div class="bb-driver-address-text">${escapeHtml(order.deliveryAddress || "Không có địa chỉ")}</div>
+        <div class="bb-driver-address-text">${escapeHtml(address)}</div>
       </div>
 
       <div class="bb-driver-actions">

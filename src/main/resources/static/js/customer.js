@@ -800,14 +800,27 @@ async function submitOrder() {
     return;
   }
 
-  const customerName = document.getElementById("checkoutName").value.trim();
-  const customerPhone = document.getElementById("checkoutPhone").value.trim();
-  const rawAddress = document.getElementById("checkoutAddress").value.trim();
+  const nameInput = document.getElementById("checkoutName");
+  const phoneInput = document.getElementById("checkoutPhone");
+  const addressInput = document.getElementById("checkoutAddress");
+  const customerName = nameInput.value.trim();
+  const customerPhone = phoneInput.value.trim();
+  const rawAddress = addressInput.value.trim();
+  const location = state.location;
+  const hasValidPin = Number.isFinite(location?.lat) && Math.abs(location.lat) <= 90
+    && Number.isFinite(location?.lng) && Math.abs(location.lng) <= 180;
   const locationNote = document.getElementById("checkoutLocationNote")?.value.trim() || "";
   const foodNote = document.getElementById("checkoutNote").value.trim();
 
-  if (!customerName || !customerPhone || !rawAddress) {
-    alert("Vui lòng nhập đầy đủ Họ tên, Số điện thoại và Địa chỉ giao hàng.");
+  const missingField = [
+    [customerName, nameInput, "Vui lòng nhập họ và tên người nhận."],
+    [customerPhone, phoneInput, "Vui lòng nhập số điện thoại người nhận."],
+    [rawAddress || hasValidPin, addressInput, "Vui lòng nhập địa chỉ giao hàng hoặc ghim vị trí trên bản đồ."],
+  ].find(([filled]) => !filled);
+  if (missingField) {
+    const [, input, message] = missingField;
+    alert(message);
+    input.focus();
     return;
   }
 
@@ -816,16 +829,16 @@ async function submitOrder() {
     customerPhone,
     deliveryAddress: rawAddress,
     locationNote,
-    location: state.location,
+    location: hasValidPin ? location : null,
   });
 
   // Gắn tọa độ GPS vào cuối deliveryAddress để tài xế mở đúng ghim trên Google Maps
   let deliveryAddress = rawAddress;
-  if (state.location && typeof state.location.lat === "number" && typeof state.location.lng === "number") {
-    const gpsTag = ` [GPS: ${state.location.lat.toFixed(5)},${state.location.lng.toFixed(5)}]`;
+  if (hasValidPin) {
+    const gpsTag = ` [GPS: ${location.lat.toFixed(5)},${location.lng.toFixed(5)}]`;
     const maxAddrLen = 250 - gpsTag.length;
-    const cleanAddr = rawAddress.replace(/\s*\[GPS:\s*-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?\]/gi, "").trim();
-    deliveryAddress = (cleanAddr.length > maxAddrLen ? cleanAddr.slice(0, maxAddrLen).trim() : cleanAddr) + gpsTag;
+    const address = rawAddress ? parseDeliveryAddress(rawAddress).address : "Vị trí giao hàng đã ghim";
+    deliveryAddress = address.slice(0, maxAddrLen).trim() + gpsTag;
   }
 
   const noteParts = [];
