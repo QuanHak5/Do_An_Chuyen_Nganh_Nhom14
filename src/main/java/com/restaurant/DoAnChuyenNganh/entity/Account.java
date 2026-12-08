@@ -1,10 +1,10 @@
 package com.restaurant.DoAnChuyenNganh.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.restaurant.DoAnChuyenNganh.entity.enums.Role;
 import com.restaurant.DoAnChuyenNganh.entity.enums.RoleConverter;
 import jakarta.persistence.*;
-import java.time.LocalDate;
 
 @Entity
 @Table(name = "accounts")
@@ -46,13 +46,8 @@ public class Account {
     @Column(name = "default_location_note", length = 200)
     private String defaultLocationNote;
 
-    @Column(name = "login_streak")
-    private Integer loginStreak = 0;
-
-    @Column(name = "last_checkin_date")
-    private LocalDate lastCheckInDate;
-
-    @Column(name = "loyalty_points")
+    // Updated only with the atomic balance query, including when other account edits race.
+    @Column(name = "loyalty_points", updatable = false)
     private Integer loyaltyPoints = 0;
 
     @Convert(converter = RoleConverter.class)
@@ -90,12 +85,7 @@ public class Account {
     public String getDefaultLocationNote() { return defaultLocationNote; }
     public void setDefaultLocationNote(String defaultLocationNote) { this.defaultLocationNote = defaultLocationNote; }
 
-    public Integer getLoginStreak() { return loginStreak != null ? loginStreak : 0; }
-    public void setLoginStreak(Integer loginStreak) { this.loginStreak = loginStreak; }
-
-    public LocalDate getLastCheckInDate() { return lastCheckInDate; }
-    public void setLastCheckInDate(LocalDate lastCheckInDate) { this.lastCheckInDate = lastCheckInDate; }
-
+    @JsonIgnore
     public Integer getLoyaltyPoints() { return loyaltyPoints != null ? loyaltyPoints : 0; }
     public void setLoyaltyPoints(Integer loyaltyPoints) { this.loyaltyPoints = loyaltyPoints; }
 

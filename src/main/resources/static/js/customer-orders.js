@@ -30,6 +30,12 @@ function formatMoney(value) {
     return Number(value || 0).toLocaleString("vi-VN") + " đ";
 }
 
+function earnedPointsLabel(order) {
+    const points = order.loyaltyPointsEarned;
+    return order.paid && Number.isInteger(points) && points > 0
+        ? `+${points.toLocaleString("vi-VN")} Xu đã nhận` : "";
+}
+
 function formatDateTime(isoString) {
     if (!isoString) return "";
     const d = parseRestaurantTime(isoString);
@@ -183,11 +189,13 @@ function renderMyOrders() {
                     ${order.orderType === 'DELIVERY' ? `<div class="small text-muted mb-2 text-truncate" title="${escapeHtml(address)}"><i class="bi bi-geo-alt-fill me-1 text-danger"></i>${escapeHtml(address)} ${coords ? '<span class="text-success fw-semibold">(GPS)</span>' : ''}</div>` : ''}
                     <div class="fw-bold text-danger mb-2 fs-6" style="font-variant-numeric: tabular-nums;">Tổng: ${formatMoney(order.totalPrice)}</div>
                     ${order.voucherCode ? `<div class="small text-success mb-2"><i class="bi bi-ticket-perforated me-1"></i>Voucher ${escapeHtml(order.voucherCode)} (-${formatMoney(order.discountAmount)})</div>` : ''}
+                    ${earnedPointsLabel(order) ? `<div class="small fw-semibold text-success mb-2">${earnedPointsLabel(order)}</div>` : ''}
                     ${order.paymentMethod ? `<div class="small text-muted mb-2"><i class="bi bi-credit-card me-1"></i>${escapeHtml(order.paymentMethod)}</div>` : ''}
                     ${order.orderType === "DELIVERY" ? `<div class="small mb-2 ${order.paid ? "text-success" : "text-muted"}">${order.paid ? "Đã thanh toán" : "Chưa thanh toán"}</div>` : ""}
                     ${order.orderType === "DELIVERY" && !order.paid && order.status !== "CANCELLED" && Number(order.totalPrice) > 0 && !order.paymentMethod?.startsWith("COD")
                         ? `<button type="button" class="btn btn-sm btn-outline-primary mb-2" onclick="payWithVNPay(${order.id})">Thanh toán VNPay</button>` : ""}
                     ${renderReservationBlock(order)}
+                    ${receiptActions(order) ? `<div class="d-flex flex-wrap gap-2 mb-2">${receiptActions(order)}</div>` : ""}
                     <div class="d-flex gap-2 mt-auto">
                         <button class="btn btn-sm btn-outline-primary w-100 fw-bold" onclick="showOrderDetail(${order.id})">
                             Chi tiết
@@ -245,6 +253,10 @@ function showOrderDetail(orderId) {
     }
 
     document.getElementById('modalOrderTotal').textContent = formatMoney(order.totalPrice);
+    document.getElementById('modalReceiptActions').innerHTML = receiptActions(order);
+    const loyalty = document.getElementById('modalOrderLoyalty');
+    loyalty.textContent = earnedPointsLabel(order);
+    loyalty.classList.toggle('d-none', !loyalty.textContent);
 
     const modalElement = document.getElementById('orderDetailModal');
     const bsModal = new bootstrap.Modal(modalElement);

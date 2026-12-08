@@ -2,13 +2,17 @@
  * account.js
  * Trang quản lý Tài khoản khách hàng (Shopee-style):
  * Hồ sơ & địa chỉ mặc định, Đổi mật khẩu, Ví MoMo/Ngân hàng liên kết,
- * Kho Voucher và Sự kiện Điểm danh hằng ngày.
+ * Kho Voucher và Ví Xu.
  */
 
 const currentUser = requireAuth([]);
 let profileData = null;
 let walletsData = [];
 let voucherHub = null;
+let loyaltyWallet = null;
+let loyaltyLoading = false;
+let vipRedemptionPending = false;
+let loyaltyRequestedPage = 0;
 let activeVoucherFilter = "UNUSED";
 let linkWalletModal = null;
 let profLocation = null; // { lat, lng }
@@ -41,7 +45,7 @@ function switchTab(tabName) {
   document.querySelectorAll("#accountNav [data-tab]").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.tab === tabName);
   });
-  ["profile", "security", "wallets", "vouchers", "checkin"].forEach((id) => {
+  ["profile", "security", "wallets", "vouchers", "loyalty"].forEach((id) => {
     const panel = document.getElementById(`tab-${id}`);
     if (panel) panel.classList.toggle("d-none", id !== tabName);
   });
@@ -73,8 +77,7 @@ function renderSidebarAndProfile() {
     const contactParts = [profileData.phoneNumber, profileData.email].filter(Boolean);
     contactEl.textContent = contactParts.join(" · ") || "Chưa cập nhật SĐT / Email";
   }
-  document.getElementById("sidebarPoints").textContent = profileData.loyaltyPoints || 0;
-  document.getElementById("sidebarStreak").textContent = profileData.loginStreak || 0;
+  document.getElementById("sidebarPoints").textContent = formatPoints(loyaltyWallet?.balance ?? profileData.loyaltyPoints);
   document.getElementById("profileRoleBadge").textContent = profileData.role;
 
   document.getElementById("profUsername").value = profileData.username || "";
@@ -280,7 +283,7 @@ function renderVouchers() {
   if (filtered.length === 0) {
     container.innerHTML = `
       <div class="text-muted small p-3 bg-light rounded-3 border">
-        Chưa có voucher trong mục này. Hãy ghé tab <strong>Điểm danh &amp; Săn mã</strong> để nhận ưu đãi ngay!
+        Chưa có voucher trong mục này. Xem ưu đãi đang mở trong tab <strong>Ví Xu &amp; Ưu đãi</strong>.
       </div>`;
   } else {
     container.innerHTML = filtered
@@ -317,42 +320,10 @@ function renderVouchers() {
       .join("");
   }
 
-  renderCheckInAndEvents();
+  renderVoucherEvents();
 }
 
-function renderCheckInAndEvents() {
-  if (!voucherHub) return;
-  const st = voucherHub.checkInStatus;
-  document.getElementById("heroPointsVal").textContent = st.loyaltyPoints || 0;
-  document.getElementById("heroStreakVal").textContent = st.streak || 0;
-  document.getElementById("sidebarPoints").textContent = st.loyaltyPoints || 0;
-  document.getElementById("sidebarStreak").textContent = st.streak || 0;
-
-  const checkInBtn = document.getElementById("dailyCheckInBtn");
-  if (st.checkedInToday) {
-    checkInBtn.disabled = true;
-    checkInBtn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Đã điểm danh hôm nay';
-  } else {
-    checkInBtn.disabled = false;
-    checkInBtn.innerHTML = '<i class="bi bi-calendar-check me-1"></i>Điểm danh nhận quà';
-  }
-
-  const nextDayTarget = st.checkedInToday ? st.cycleDay : ((st.cycleDay || 0) % 7) + 1;
-  document.getElementById("checkInDaysGrid").innerHTML = (st.milestones || [])
-    .map((m) => {
-      const claimed = m.day <= (st.cycleDay || 0);
-      const isToday = !st.checkedInToday && m.day === nextDayTarget;
-      return `
-        <div class="checkin-day-card ${claimed ? "is-claimed" : ""} ${isToday ? "is-today" : ""}">
-          <div class="small fw-bold">Ngày ${m.day}</div>
-          <div class="checkin-day-icon">
-            <i class="bi ${claimed ? "bi-check-lg" : m.voucherCode ? "bi-gift-fill" : "bi-coin"}"></i>
-          </div>
-          <div class="fw-semibold" style="font-size:0.75rem;">${escapeHtml(m.rewardLabel)}</div>
-        </div>`;
-    })
-    .join("");
-
+function renderVoucherEvents() {
   const eventsContainer = document.getElementById("eventVoucherList");
   const events = voucherHub.eventVouchers || [];
   eventsContainer.innerHTML = events
@@ -383,7 +354,66 @@ function renderCheckInAndEvents() {
           </div>
         </div>`;
     })
-    .join("");
+    .join("") || '<p class="small text-muted mb-0">Chưa có voucher sự kiện đang mở.</p>';
+}
+
+function formatPoints(value) {
+  return value == null ? "—" : Number(value).toLocaleString("vi-VN");
+}
+
+function updateLoyaltyButtons() {
+  const page = loyaltyWallet?.page ?? 0;
+  const hasNext = loyaltyWallet?.hasNext === true;
+  const previous = document.getElementById("loyaltyPrevious");
+  const next = document.getElementById("loyaltyNext");
+  previous.classList.toggle("d-none", page === 0);
+  next.classList.toggle("d-none", !hasNext);
+  previous.disabled = loyaltyLoading || page === 0;
+  next.disabled = loyaltyLoading || !hasNext;
+  document.getElementById("redeemVipBtn").disabled =
+    loyaltyLoading || vipRedemptionPending || !loyaltyWallet || loyaltyWallet.balance < loyaltyWallet.vipCost;
+}
+
+function renderLoyaltyWallet(wallet) {
+  document.getElementById("sidebarPoints").textContent = formatPoints(wallet.balance);
+  document.getElementById("loyaltyBalance").textContent = formatPoints(wallet.balance) + " Xu";
+  document.getElementById("loyaltyEarned").textContent = formatPoints(wallet.totalEarned) + " Xu";
+  document.getElementById("loyaltySpent").textContent = formatPoints(wallet.totalSpent) + " Xu";
+
+  document.getElementById("loyaltyHistory").innerHTML = wallet.transactions.map((entry) => {
+    const earned = entry.type === "EARN";
+    const label = earned ? `Thanh toán đơn #${escapeHtml(entry.orderId)}` : "Đổi voucher VIP50K";
+    const time = new Date(entry.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+    const amount = earned ? ` · Thực trả ${formatMoney(entry.paidAmount)}` : "";
+    return `<li class="list-group-item d-flex justify-content-between flex-wrap gap-2 px-0">
+      <div><div class="fw-semibold">${label}</div><div class="small text-muted">${time}${amount}</div></div>
+      <strong class="${earned ? "text-success" : "text-muted"}">${earned ? "+" : ""}${formatPoints(entry.pointsDelta)} Xu</strong>
+    </li>`;
+  }).join("");
+}
+
+async function loadLoyaltyWallet(page = 0) {
+  if (loyaltyLoading || currentUser.role !== "CUSTOMER") return;
+  loyaltyRequestedPage = page;
+  loyaltyLoading = true;
+  updateLoyaltyButtons();
+  const status = document.getElementById("loyaltyStatus");
+  const retry = document.getElementById("loyaltyRetry");
+  status.textContent = "Đang tải Ví Xu…";
+  retry.classList.add("d-none");
+  try {
+    const res = await apiFetch(`/loyalty/me?page=${page}`);
+    if (!res.ok) throw new Error("Không tải được Ví Xu.");
+    loyaltyWallet = await res.json();
+    renderLoyaltyWallet(loyaltyWallet);
+    status.textContent = loyaltyWallet.transactions.length ? `Trang ${loyaltyWallet.page + 1}` : "Chưa có giao dịch Xu.";
+  } catch {
+    status.textContent = "Không tải được Ví Xu. Vui lòng thử lại.";
+    retry.classList.remove("d-none");
+  } finally {
+    loyaltyLoading = false;
+    updateLoyaltyButtons();
+  }
 }
 
 async function loadAllAccountData() {
@@ -496,32 +526,31 @@ async function claimVoucherCode(code) {
   showAccountAlert(`Đã lưu Voucher ${clean} vào ví của bạn!`, "success");
 }
 
-async function handleCheckIn() {
-  const res = await apiFetch("/vouchers/checkin", { method: "POST" });
-  const body = await readBody(res);
-  if (!res.ok) {
-    showAccountAlert(typeof body === "string" ? body : "Điểm danh thất bại.", "danger");
-    return;
-  }
-  profileData = await readBody(await apiFetch("/profile/me"));
-  voucherHub = await readBody(await apiFetch("/vouchers/my"));
-  renderSidebarAndProfile();
-  renderVouchers();
-  showAccountAlert(body.message || "Điểm danh thành công!", "success");
-}
-
 async function handleRedeemVip() {
-  const res = await apiFetch("/vouchers/redeem-points", { method: "POST" });
-  const body = await readBody(res);
-  if (!res.ok) {
-    showAccountAlert(typeof body === "string" ? body : "Không đủ Xu để đổi.", "danger");
-    return;
+  if (vipRedemptionPending) return;
+  vipRedemptionPending = true;
+  updateLoyaltyButtons();
+  try {
+    const res = await apiFetch("/vouchers/redeem-points", { method: "POST" });
+    const body = await readBody(res);
+    if (!res.ok) {
+      showAccountAlert(typeof body === "string" ? body : "Không thể đổi voucher.", "danger");
+      return;
+    }
+    loyaltyWallet.balance = body.loyaltyPoints;
+    const hubRes = await apiFetch("/vouchers/my");
+    if (hubRes.ok) {
+      voucherHub = await readBody(hubRes);
+      renderVouchers();
+    }
+    await loadLoyaltyWallet();
+    showAccountAlert(body.message || "Đổi Voucher VIP50K thành công!", "success");
+  } catch {
+    showAccountAlert("Không tải được kết quả. Vui lòng kiểm tra lại Ví Xu và Kho Voucher.", "danger");
+  } finally {
+    vipRedemptionPending = false;
+    updateLoyaltyButtons();
   }
-  profileData = await readBody(await apiFetch("/profile/me"));
-  voucherHub = await readBody(await apiFetch("/vouchers/my"));
-  renderSidebarAndProfile();
-  renderVouchers();
-  showAccountAlert(body.message || "Đổi Voucher VIP50K thành công!", "success");
 }
 
 function initAccountEvents() {
@@ -672,20 +701,24 @@ function initAccountEvents() {
     if (btn) claimVoucherCode(btn.dataset.claimCode);
   });
 
-  document.getElementById("dailyCheckInBtn").addEventListener("click", handleCheckIn);
+  document.getElementById("loyaltyPrevious").addEventListener("click", () => loadLoyaltyWallet(loyaltyWallet.page - 1));
+  document.getElementById("loyaltyNext").addEventListener("click", () => loadLoyaltyWallet(loyaltyWallet.page + 1));
+  document.getElementById("loyaltyRetry").addEventListener("click", () => loadLoyaltyWallet(loyaltyRequestedPage));
   document.getElementById("redeemVipBtn").addEventListener("click", handleRedeemVip);
 }
 
 (async function init() {
   if (!currentUser) return;
   initAccountEvents();
+  const isCustomer = currentUser.role === "CUSTOMER";
+  document.querySelector('#accountNav [data-tab="loyalty"]').classList.toggle("d-none", !isCustomer);
   const params = new URLSearchParams(window.location.search);
   const initialTab = params.get("tab");
-  if (["profile", "security", "wallets", "vouchers", "checkin"].includes(initialTab)) {
+  if (["profile", "security", "wallets", "vouchers"].includes(initialTab) || (isCustomer && initialTab === "loyalty")) {
     switchTab(initialTab);
   }
   try {
-    await loadAllAccountData();
+    await Promise.all([loadAllAccountData(), loadLoyaltyWallet()]);
   } catch (err) {
     showAccountAlert("Lỗi tải dữ liệu tài khoản: " + err.message, "danger");
   }

@@ -62,7 +62,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,
                     "/", "/login", "/register", "/dashboard", "/pos", "/menu", "/driver",
                     "/admin/employees", "/chat", "/admin/orders", "/admin/revenue", "/admin/products",
-                    "/admin/categories", "/admin/tables", "/customer-orders", "/account"
+                    "/admin/categories", "/admin/tables", "/customer-orders", "/account", "/receipt/*", "/table-order/*"
                 ).permitAll()
 
                 // 2. Mở file tĩnh CSS/JS
@@ -80,6 +80,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/accounts/register", "/api/accounts/login", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/payment/vnpay_return", "/api/payment/vnpay_ipn").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**", "/api/vouchers/events").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/table-qr/sessions/*").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/table-qr/sessions/*/verify", "/api/table-qr/sessions/*/orders").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/images/upload").hasAuthority("ADMIN")
                 .requestMatchers("/api/admin/revenue", "/api/admin/revenue/**").hasAuthority("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/tables", "/api/tables/**").hasAnyAuthority("ADMIN", "STAFF")

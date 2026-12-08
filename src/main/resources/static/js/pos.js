@@ -349,7 +349,9 @@ function renderTableOverview(panel, table) {
       </div>
       ${badge}
     </div>
-    <div class="d-flex flex-wrap gap-3 mb-4">${buttons}</div>
+    <div class="d-flex flex-wrap gap-3 mb-4">${buttons}
+      <button type="button" class="btn btn-outline-secondary flex-fill py-3 fw-bold" onclick="openTableQr(${table.id})">Mã QR</button>
+    </div>
     ${body}
   `;
 }
@@ -478,21 +480,30 @@ async function markPaidCash(orderId, totalPrice) {
   }
 
   try {
-    const response = await apiFetch(`/orders/${orderId}/pay-cash`, { method: "PUT" });
+    const response = await apiFetch(`/orders/${orderId}/pay-cash?expectedTotal=${encodeURIComponent(totalPrice)}`, { method: "PUT" });
     const body = await readBody(response);
 
     if (!response.ok) {
+      if (response.status === 409) {
+        await refreshOrdersAndTables();
+        renderTables();
+        renderOrderPanel();
+        alert("Tổng tiền đã thay đổi. Hãy kiểm tra đơn trước khi thu tiền.");
+        return;
+      }
       alert(typeof body === "string" ? body : "Cập nhật trạng thái thanh toán thất bại.");
       return;
     }
 
+    const receipt = document.getElementById("posPaidReceipt");
+    receipt.innerHTML = `<p class="fw-semibold mb-2">Đã thu tiền đơn #${orderId}</p><div class="d-flex flex-wrap gap-2">${receiptActions(body)}</div>`;
+    receipt.classList.remove("d-none");
     await refreshOrdersAndTables();
     // Quay lại màn hình chính của POS, bỏ chọn bàn
     state.selectedTableId = null;
     state.panelMode = "DEFAULT";
     renderTables();
     renderOrderPanel();
-    alert("Thanh toán tiền mặt thành công!");
   } catch (err) {
     alert("Lỗi kết nối: " + err.message);
   }
@@ -737,6 +748,7 @@ function showOrderDetail(orderId) {
   }
 
   document.getElementById('modalOrderTotal').textContent = formatMoney(order.totalPrice);
+  document.getElementById('modalReceiptActions').innerHTML = receiptActions(order);
 
   const modalElement = document.getElementById('orderDetailModal');
   const bsModal = new bootstrap.Modal(modalElement);

@@ -8,6 +8,8 @@ import com.restaurant.DoAnChuyenNganh.entity.Order;
 import com.restaurant.DoAnChuyenNganh.entity.enums.*;
 import com.restaurant.DoAnChuyenNganh.repository.*;
 import com.restaurant.DoAnChuyenNganh.service.*;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -42,8 +44,12 @@ class RestaurantRegressionTests {
     @Autowired ProductRepository products;
     @Autowired CategoryRepository categories;
     @Autowired PaymentTransactionRepository transactions;
+    @Autowired LoyaltyTransactionRepository ledger;
+    @Autowired VoucherRepository vouchers;
+    @Autowired AccountVoucherRepository ownedVouchers;
     @Autowired OrderService orderService;
     @Autowired PaymentService paymentService;
+    @Autowired VoucherService voucherService;
     @Autowired ChatController chat;
     @Autowired StompAuthChannelInterceptor interceptor;
     @Autowired JwtUtil jwt;
@@ -187,10 +193,13 @@ class RestaurantRegressionTests {
     @Test void returnDoesNotSettleButIpnSettlesOnceAndFreesTable() {
         Order o = persisted(OrderType.DINE_IN,OrderStatus.PENDING); Map<String,String> f = callback(tx(o),"10000000");
         assertTrue(paymentService.returnLocation(f).contains("pending")); assertFalse(o.isPaid());
+        assertEquals(0, accounts.getLoyaltyBalance(customer.getId()));
         assertEquals("00",paymentService.handleIpn(f).get("RspCode"));
         assertTrue(o.isPaid()); assertEquals(TableStatus.AVAILABLE,table.getStatus());
         assertEquals("02",paymentService.handleIpn(f).get("RspCode"));
         assertTrue(paymentService.returnLocation(f).contains("success"));
+        assertEarned(o, 10, "100000.00");
+        assertEquals(0, accounts.getLoyaltyBalance(other.getId()));
     }
     @Test void deliveryRetainsPaymentAndCannotBePaidTwice() {
         Order o = persisted(OrderType.DELIVERY,OrderStatus.PENDING);
@@ -198,6 +207,7 @@ class RestaurantRegressionTests {
         orderService.updateOrderStatus(o.getId(),OrderStatus.COOKING); orderService.updateOrderStatus(o.getId(),OrderStatus.SERVED);
         orderService.assignDriverToOrder(o.getId(),driver.getId()); as(driver); orderService.confirmDelivery(o.getId());
         assertTrue(o.isPaid()); assertEquals(OrderStatus.DELIVERED,o.getStatus());
+        assertEarned(o, 10, "100000.00");
         as(customer); assertThrows(IllegalArgumentException.class,() -> paymentService.createUrl(o.getId(),"127.0.0.1"));
     }
     @Test void paymentRequiresOwnerAndReusesPendingTransaction() {
@@ -205,6 +215,7 @@ class RestaurantRegressionTests {
         assertThrows(ResponseStatusException.class,() -> paymentService.createUrl(o.getId(),"127.0.0.1"));
         as(customer); String first = paymentService.createUrl(o.getId(),"127.0.0.1"); String second = paymentService.createUrl(o.getId(),"127.0.0.1");
         assertEquals(first,second);
+        assertEquals(0, accounts.getLoyaltyBalance(customer.getId()));
         as(staff); assertThrows(IllegalArgumentException.class,() -> orderService.payOrderWithCash(o.getId()));
     }
     @Test void unsignedCallbacksArePublicButCannotModifyOrder() throws Exception {
@@ -349,11 +360,240 @@ class RestaurantRegressionTests {
 
     @Test void publicViewsAndAssetsResolve() throws Exception {
         for (String page : List.of("/", "/login", "/register", "/dashboard", "/pos", "/menu", "/driver",
-                "/admin/employees", "/admin/orders", "/chat", "/customer-orders")) {
+                "/admin/employees", "/admin/orders", "/chat", "/customer-orders", "/account")) {
             mvc.perform(get(page)).andExpect(status().isOk());
         }
         for (String asset : List.of("/css/style.css", "/js/auth.js", "/js/customer.js", "/favicon.ico")) {
             mvc.perform(get(asset)).andExpect(status().isOk());
+        }
+    }
+
+    @Test void receiptUsesSalePricesAndVoucherAndHasNoPaymentSideEffects() throws Exception {
+        product.setName("Cơm sườn nướng");
+        product.setPrice(new BigDecimal("125000.00"));
+        as(customer);
+        OrderRequest request = request(OrderType.DELIVERY);
+        request.getItems().getFirst().setQuantity(1);
+        request.setVoucherCode("CHAOBANMOI");
+        Order order = orderService.createOrder(request);
+        String url = "/api/orders/" + order.getId() + "/receipt";
+        mvc.perform(get(url).header("Authorization", token(customer))).andExpect(status().isConflict());
+        as(staff);
+        orderService.payOrderWithCash(order.getId());
+        product.setName("Tên mới"); product.setPrice(new BigDecimal("99000.00"));
+        var contract = mvc.perform(get(url).header("Authorization", token(customer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("Tiền mặt"))
+                .andExpect(jsonPath("$.paidAt").exists()).andExpect(jsonPath("$.voucherCode").value("CHAOBANMOI"))
+                .andExpect(jsonPath("$.items[0].name").value("Cơm sườn nướng"))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(125000))
+                .andExpect(jsonPath("$.discount").value(18750)).andExpect(jsonPath("$.total").value(106250));
+        contract.andExpect(jsonPath("$.deliveryAddress").doesNotExist()).andExpect(jsonPath("$.customerPhone").doesNotExist());
+        mvc.perform(get(url + "/pdf").header("Authorization", token(other))).andExpect(status().isForbidden());
+        mvc.perform(get(url + "/pdf").header("Authorization", token(driver))).andExpect(status().isForbidden());
+        mvc.perform(get(url + "/pdf")).andExpect(status().isUnauthorized());
+        for (Account reader : List.of(customer, staff, admin)) {
+            byte[] bytes = mvc.perform(get(url + "/pdf").header("Authorization", token(reader)))
+                    .andExpect(status().isOk()).andExpect(content().contentType("application/pdf"))
+                    .andExpect(header().string("Content-Disposition", "attachment; filename=\"BepVaBan_HoaDon_" + order.getId() + ".pdf\""))
+                    .andReturn().getResponse().getContentAsByteArray();
+            try (var document = Loader.loadPDF(bytes)) {
+                String label = new PDFTextStripper().getText(document);
+                assertTrue(label.contains("Cơm sườn nướng"));
+                assertTrue(label.contains("106.250 đ"));
+            }
+        }
+        assertEarned(order, 10, "106250.00");
+        assertEquals(1, transactions.findAll().stream().filter(tx -> tx.getOrder().getId().equals(order.getId())
+                && tx.getStatus() == PaymentTransaction.Status.SUCCESS).count());
+    }
+
+    @Test void receiptForDeliveredVnpayOrderUsesConfirmedPayment() throws Exception {
+        Order order = persisted(OrderType.DELIVERY, OrderStatus.SERVED);
+        assertEquals("00", paymentService.handleIpn(callback(tx(order), "10000000")).get("RspCode"));
+        as(staff);
+        orderService.assignDriverToOrder(order.getId(), driver.getId());
+        as(driver);
+        orderService.confirmDelivery(order.getId());
+        String url = "/api/orders/" + order.getId() + "/receipt";
+        mvc.perform(get(url).header("Authorization", token(customer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("VNPay"))
+                .andExpect(jsonPath("$.total").value(100000));
+        mvc.perform(get(url).header("Authorization", token(driver))).andExpect(status().isForbidden());
+    }
+
+    @Test void receiptRejectsCancelledAndUncheckedReservationAndSupportsLegacyPaidOrders() throws Exception {
+        for (Order order : List.of(persisted(OrderType.DELIVERY, OrderStatus.CANCELLED),
+                persisted(OrderType.RESERVATION, OrderStatus.PENDING))) {
+            mvc.perform(get("/api/orders/" + order.getId() + "/receipt").header("Authorization", token(customer)))
+                    .andExpect(status().isConflict());
+        }
+        Order legacy = persisted(OrderType.DELIVERY, OrderStatus.PAID);
+        mvc.perform(get("/api/orders/" + legacy.getId() + "/receipt").header("Authorization", token(customer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paidAt").doesNotExist())
+                .andExpect(jsonPath("$.paymentMethod").value("Chưa ghi nhận"));
+        mvc.perform(get("/api/orders/2147483647/receipt").header("Authorization", token(customer)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test void cashRoundsDownAndRepeatedCollectionDoesNotAwardTwice() {
+        Order order = persisted(OrderType.DELIVERY, OrderStatus.PENDING);
+        order.setTotalPrice(new BigDecimal("125000.00"));
+        orderService.payOrderWithCash(order.getId());
+        orderService.payOrderWithCash(order.getId());
+        assertEarned(order, 12, "125000.00");
+    }
+
+    @Test void awardUsesDiscountedAmountAndAppearsOnlyAfterPayment() throws Exception {
+        as(customer);
+        product.setPrice(new BigDecimal("125000.00"));
+        OrderRequest request = request(OrderType.DELIVERY);
+        request.getItems().getFirst().setQuantity(1);
+        request.setVoucherCode("CHAOBANMOI");
+        Order order = orderService.createOrder(request);
+        assertEquals(0, accounts.getLoyaltyBalance(customer.getId()));
+        mvc.perform(get("/api/orders/customer").header("Authorization", token(customer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].loyaltyPointsEarned").doesNotExist());
+        as(staff);
+        orderService.payOrderWithCash(order.getId());
+        assertEarned(order, 10, "106250.00");
+        mvc.perform(get("/api/orders/customer").header("Authorization", token(customer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].loyaltyPointsEarned").value(10))
+                .andExpect(jsonPath("$[0].customer.loyaltyPoints").doesNotExist());
+        mvc.perform(get("/api/orders/customer").header("Authorization", token(other)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get("/api/loyalty/me").header("Authorization", token(customer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalEarned").value(10))
+                .andExpect(jsonPath("$.transactions[0].orderId").value(order.getId()))
+                .andExpect(jsonPath("$.transactions[0].paidAmount").value(106250.0));
+    }
+
+    @Test void failedIpnAndHistoricallyPaidOrderDoNotEarn() {
+        Order historical = persisted(OrderType.DELIVERY, OrderStatus.PAID);
+        orderService.payOrderWithCash(historical.getId());
+        Order order = persisted(OrderType.DELIVERY, OrderStatus.PENDING);
+        var fields = callback(tx(order), "10000000");
+        fields.put("vnp_ResponseCode", "24");
+        fields.put("vnp_TransactionStatus", "02");
+        fields.remove("vnp_SecureHash");
+        fields.put("vnp_SecureHash", VNPayConfig.hmacSHA512("test-only-vnpay-key", VNPayConfig.buildHashDataAndQuery(fields)[0]));
+        assertEquals("00", paymentService.handleIpn(fields).get("RspCode"));
+        assertFalse(order.isPaid());
+        assertEquals(0, accounts.getLoyaltyBalance(customer.getId()));
+        assertTrue(ledger.findByAccountIdAndType(customer.getId(), LoyaltyTransaction.Type.EARN).isEmpty());
+    }
+
+    @Test void guestPosNonCustomerAndAmountsBelowThresholdDoNotEarn() {
+        Order guest = persisted(OrderType.DINE_IN, OrderStatus.PENDING);
+        guest.setCustomer(null);
+        assertTrue(orderService.payOrderWithCash(guest.getId()).isPaid());
+        Order nonCustomer = persisted(OrderType.DELIVERY, OrderStatus.PENDING);
+        nonCustomer.setCustomer(staff);
+        assertTrue(orderService.payOrderWithCash(nonCustomer.getId()).isPaid());
+        Order small = persisted(OrderType.DELIVERY, OrderStatus.PENDING);
+        small.setTotalPrice(new BigDecimal("9999.99"));
+        assertTrue(orderService.payOrderWithCash(small.getId()).isPaid());
+        assertEquals(0, accounts.getLoyaltyBalance(customer.getId()));
+        assertEquals(0, accounts.getLoyaltyBalance(staff.getId()));
+        assertTrue(ledger.findByAccountIdAndType(customer.getId(), LoyaltyTransaction.Type.EARN).isEmpty());
+        assertTrue(ledger.findByAccountIdAndType(staff.getId(), LoyaltyTransaction.Type.EARN).isEmpty());
+    }
+
+    @Test void walletIsPrivateAndPreservesAnExistingBalance() throws Exception {
+        assertEquals(1, accounts.adjustLoyaltyPoints(customer.getId(), Role.CUSTOMER, 75, 0));
+        mvc.perform(get("/api/loyalty/me").param("accountId", customer.getId().toString())
+                        .header("Authorization", token(other)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(0));
+        mvc.perform(get("/api/loyalty/me").header("Authorization", token(customer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(75))
+                .andExpect(jsonPath("$.totalEarned").value(0)).andExpect(jsonPath("$.totalSpent").value(0))
+                .andExpect(jsonPath("$.transactions").isEmpty());
+        mvc.perform(get("/api/loyalty/me").param("page", "-1").header("Authorization", token(customer)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/loyalty/me")).andExpect(status().isUnauthorized());
+        for (Account account : List.of(admin, staff, driver)) {
+            mvc.perform(get("/api/loyalty/me").header("Authorization", token(account))).andExpect(status().isForbidden());
+            mvc.perform(post("/api/vouchers/redeem-points").header("Authorization", token(account))).andExpect(status().isForbidden());
+        }
+        mvc.perform(post("/api/vouchers/redeem-points").header("Authorization", token(other))
+                        .param("accountId", customer.getId().toString())
+                        .contentType("application/json").content("{\"loyaltyPoints\": 1000000}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/vouchers/checkin").header("Authorization", token(customer))).andExpect(status().isNotFound());
+        assertEquals(75, accounts.getLoyaltyBalance(customer.getId()));
+    }
+
+    @Test void pastCheckInVouchersStayUsableOnlyByTheirOwners() {
+        assertTrue(vouchers.findByCodeIgnoreCase("DIEMDANH1N").isEmpty());
+        Voucher voucher = new Voucher();
+        voucher.setCode("DIEMDANH1N"); voucher.setTitle("Legacy reward"); voucher.setEventTag("CHECKIN");
+        voucher.setDiscountType("FIXED"); voucher.setDiscountValue(10000.0); voucher.setMinOrderValue(60000.0);
+        voucher.setActive(true);
+        vouchers.save(voucher);
+        AccountVoucher owned = new AccountVoucher();
+        owned.setAccount(customer); owned.setVoucher(voucher);
+        ownedVouchers.save(owned);
+        assertFalse(voucherService.getPublicClaimableVouchers().stream().anyMatch(v -> v.getId().equals(voucher.getId())));
+        assertEquals(10000.0, voucherService.previewVoucher(customer, voucher.getCode(), 80000.0).get("discountAmount"));
+        assertThrows(RuntimeException.class, () -> voucherService.previewVoucher(other, voucher.getCode(), 80000.0));
+        assertThrows(RuntimeException.class, () -> voucherService.claimVoucher(other, voucher.getCode()));
+    }
+
+    @Test @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void concurrentCashRequestsAwardOneEntryAndDifferentOrdersBothAccumulate() throws Exception {
+        Order order = persisted(OrderType.DELIVERY, OrderStatus.PENDING);
+        assertEquals(List.of(true, true), runConcurrently(() -> collectCash(order), () -> collectCash(order)));
+        assertEarned(order, 10, "100000.00");
+        Order second = persisted(OrderType.DELIVERY, OrderStatus.PENDING);
+        Order third = persisted(OrderType.DELIVERY, OrderStatus.PENDING);
+        assertEquals(List.of(true, true), runConcurrently(() -> collectCash(second), () -> collectCash(third)));
+        assertEquals(30, accounts.getLoyaltyBalance(customer.getId()));
+        assertEquals(3, ledger.findByAccountIdAndType(customer.getId(), LoyaltyTransaction.Type.EARN).size());
+    }
+
+    @Test @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void concurrentVipRedemptionIssuesOneVoucherAndRollsBackTheRejectedDebit() throws Exception {
+        Account member = new Account();
+        member.setUsername("vip-" + UUID.randomUUID()); member.setPassword("unused"); member.setLoyaltyPoints(200);
+        accounts.saveAndFlush(member);
+        var statuses = runConcurrently(() -> redeemVip(member), () -> redeemVip(member));
+        assertEquals(List.of(200, 400), statuses.stream().sorted().toList());
+        assertEquals(100, accounts.getLoyaltyBalance(member.getId()));
+        assertEquals(1, ownedVouchers.findByAccountIdOrderByUsedAscClaimedAtDesc(member.getId()).size());
+        mvc.perform(get("/api/loyalty/me").header("Authorization", token(member)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(100))
+                .andExpect(jsonPath("$.totalSpent").value(100)).andExpect(jsonPath("$.transactions.length()").value(1))
+                .andExpect(jsonPath("$.transactions[0].type").value("REDEEM"))
+                .andExpect(jsonPath("$.transactions[0].pointsDelta").value(-100));
+    }
+
+    private void assertEarned(Order order, int amount, String paid) {
+        var entries = ledger.findByAccountIdAndType(customer.getId(), LoyaltyTransaction.Type.EARN);
+        assertEquals(1, entries.size());
+        assertEquals(order.getId(), entries.getFirst().getOrder().getId());
+        assertEquals(amount, entries.getFirst().getDelta());
+        assertEquals(0, entries.getFirst().getPaidAmount().compareTo(new BigDecimal(paid)));
+        assertEquals(amount, accounts.getLoyaltyBalance(customer.getId()));
+    }
+
+    private boolean collectCash(Order order) {
+        as(staff);
+        try { return orderService.payOrderWithCash(order.getId()).isPaid(); }
+        finally { SecurityContextHolder.clearContext(); }
+    }
+
+    private int redeemVip(Account member) throws Exception {
+        return mvc.perform(post("/api/vouchers/redeem-points").header("Authorization", token(member)))
+                .andReturn().getResponse().getStatus();
+    }
+
+    private <T> List<T> runConcurrently(Callable<T> first, Callable<T> second) throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            Future<T> a = pool.submit(() -> { start.await(); return first.call(); });
+            Future<T> b = pool.submit(() -> { start.await(); return second.call(); });
+            start.countDown();
+            return List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS));
         }
     }
 

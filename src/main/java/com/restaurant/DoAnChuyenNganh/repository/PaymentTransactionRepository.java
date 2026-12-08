@@ -12,6 +12,9 @@ import java.util.Optional;
 public interface PaymentTransactionRepository extends JpaRepository<PaymentTransaction, String> {
     @Query("select p.order.id from PaymentTransaction p where p.reference = :reference")
     Optional<Integer> findOrderIdByReference(@Param("reference") String reference);
+
+    Optional<PaymentTransaction> findFirstByOrderIdAndStatusOrderByPaidAtDescCreatedAtDesc(
+            Integer orderId, PaymentTransaction.Status status);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<PaymentTransaction> findFirstByOrderIdAndStatusAndExpiresAtAfterOrderByCreatedAtDesc(
             Integer orderId, PaymentTransaction.Status status, LocalDateTime time);

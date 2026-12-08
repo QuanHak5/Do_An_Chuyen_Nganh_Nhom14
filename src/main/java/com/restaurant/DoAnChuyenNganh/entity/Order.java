@@ -1,6 +1,6 @@
 package com.restaurant.DoAnChuyenNganh.entity;
 
-
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatus;
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderStatusConverter;
 import com.restaurant.DoAnChuyenNganh.entity.enums.OrderType;
@@ -86,6 +86,9 @@ public class Order {
     @Column(name = "payment_method", length = 40)
     private String paymentMethod;
 
+    @Transient
+    private Integer loyaltyPointsEarned;
+
     // --- GETTER & SETTER ---
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
@@ -142,6 +145,10 @@ public class Order {
 
     public String getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Integer getLoyaltyPointsEarned() { return loyaltyPointsEarned; }
+    public void setLoyaltyPointsEarned(Integer loyaltyPointsEarned) { this.loyaltyPointsEarned = loyaltyPointsEarned; }
 
     public LocalDateTime getReservationTime() { return reservationTime; }
     public void setReservationTime(LocalDateTime reservationTime) { this.reservationTime = reservationTime; }

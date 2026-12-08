@@ -96,38 +96,7 @@
     </div>
   </header>
 
-  <!-- 3 ĐIỂM NỔI BẬT -->
-  <section class="container promise-strip">
-    <div class="row g-3">
-      <div class="col-md-4">
-        <div class="promise-card">
-          <span class="promise-icon promise-icon--warm"><i class="bi bi-fire"></i></span>
-          <div>
-            <div class="promise-title">Chế biến tại bếp ngay khi đặt</div>
-            <div class="promise-desc">Đóng gói giữ nhiệt cẩn thận, đảm bảo món nóng giòn khi tới tay bạn.</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="promise-card">
-          <span class="promise-icon"><i class="bi bi-geo-alt-fill"></i></span>
-          <div>
-            <div class="promise-title">Định vị GPS &amp; Ghi chú chi tiết</div>
-            <div class="promise-desc">Hỗ trợ ghim bản đồ và ghi chú hẻm/tầng giúp tài xế giao chuẩn xác.</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="promise-card">
-          <span class="promise-icon promise-icon--rose"><i class="bi bi-calendar2-week"></i></span>
-          <div>
-            <div class="promise-title">Đặt bàn &amp; Gọi món trước</div>
-            <div class="promise-desc">Chọn khung giờ ăn chuẩn xác, vào bàn là có món ngay không phải chờ lâu.</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
+
 
   <!-- SỰ KIỆN & KHO VOUCHER HÔM NAY -->
   <section class="container mt-4">
@@ -135,11 +104,11 @@
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
           <div class="fw-bold fs-6"><i class="bi bi-ticket-perforated-fill text-primary me-2"></i>Ưu đãi &amp; Sự kiện Săn Voucher hôm nay</div>
-          <div class="small text-muted">Lưu mã giảm giá hoặc điểm danh hằng ngày để nhận thêm Xu &amp; Voucher độc quyền.</div>
+          <div class="small text-muted">Lưu mã giảm giá và tích 1 Xu cho mỗi 10.000đ thực trả khi mua hàng.</div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-          <a href="/account?tab=checkin" class="btn btn-primary btn-sm fw-semibold">
-            <i class="bi bi-calendar2-check me-1"></i>Điểm danh nhận quà
+          <a href="/account?tab=loyalty" class="btn btn-primary btn-sm fw-semibold">
+            <i class="bi bi-coin me-1"></i>Ví Xu &amp; Ưu đãi
           </a>
           <a href="/account?tab=vouchers" class="btn btn-outline-primary btn-sm fw-semibold">
             <i class="bi bi-wallet2 me-1"></i>Kho Voucher của tôi
@@ -224,6 +193,38 @@
         <a href="/login" class="footer-link">Tài khoản</a>
       </div>
     </div>
+    <!-- 3 ĐIỂM NỔI BẬT -->
+  <section class="container promise-strip">
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="promise-card">
+          <span class="promise-icon promise-icon--warm"><i class="bi bi-fire"></i></span>
+          <div>
+            <div class="promise-title">Chế biến tại bếp ngay khi đặt</div>
+            <div class="promise-desc">Đóng gói giữ nhiệt cẩn thận, đảm bảo món nóng giòn khi tới tay bạn.</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="promise-card">
+          <span class="promise-icon"><i class="bi bi-geo-alt-fill"></i></span>
+          <div>
+            <div class="promise-title">Định vị GPS &amp; Ghi chú chi tiết</div>
+            <div class="promise-desc">Hỗ trợ ghim bản đồ và ghi chú hẻm/tầng giúp tài xế giao chuẩn xác.</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="promise-card">
+          <span class="promise-icon promise-icon--rose"><i class="bi bi-calendar2-week"></i></span>
+          <div>
+            <div class="promise-title">Đặt bàn &amp; Gọi món trước</div>
+            <div class="promise-desc">Chọn khung giờ ăn chuẩn xác, vào bàn là có món ngay không phải chờ lâu.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
   </footer>
 
   <!-- TOAST THÔNG BÁO THÊM MÓN -->
@@ -456,6 +457,7 @@
           <div class="pay-option-list" id="checkoutPaymentOptions"></div>
         </div>
 
+        <p class="small text-success mb-2 d-none" id="checkoutLoyaltyEstimate" aria-live="polite"></p>
         <button type="button" class="btn btn-primary w-100 py-2" id="checkoutSubmitBtn">
           Đặt hàng &amp; Thanh toán VNPay
         </button>

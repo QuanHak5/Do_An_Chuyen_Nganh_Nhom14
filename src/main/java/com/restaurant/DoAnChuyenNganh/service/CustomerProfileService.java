@@ -10,7 +10,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,10 +49,7 @@ public class CustomerProfileService {
         data.put("defaultLng", acc.getDefaultLng());
         data.put("defaultLocationNote", acc.getDefaultLocationNote());
         data.put("role", acc.getRole().name());
-        data.put("loginStreak", acc.getLoginStreak());
-        data.put("lastCheckInDate", acc.getLastCheckInDate());
-        data.put("checkedInToday", LocalDate.now().equals(acc.getLastCheckInDate()));
-        data.put("loyaltyPoints", acc.getLoyaltyPoints());
+        data.put("loyaltyPoints", accountRepository.getLoyaltyBalance(acc.getId()));
         return data;
     }
 

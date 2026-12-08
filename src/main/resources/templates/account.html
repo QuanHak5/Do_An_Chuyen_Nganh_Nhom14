@@ -46,12 +46,8 @@
 
         <div class="account-stats-row">
           <div class="account-stat-pill">
-            <div class="account-stat-val"><i class="bi bi-coin me-1"></i><span id="sidebarPoints">0</span></div>
+            <div class="account-stat-val"><i class="bi bi-coin me-1"></i><span id="sidebarPoints">—</span></div>
             <div class="account-stat-lbl">Xu Bếp &amp; Bàn</div>
-          </div>
-          <div class="account-stat-pill">
-            <div class="account-stat-val"><i class="bi bi-fire me-1"></i><span id="sidebarStreak">0</span> ngày</div>
-            <div class="account-stat-lbl">Chuỗi điểm danh</div>
           </div>
         </div>
 
@@ -69,8 +65,8 @@
             <i class="bi bi-ticket-perforated"></i><span>Kho Voucher</span>
             <span class="badge text-bg-warning ms-auto" id="navVoucherCount">0</span>
           </button>
-          <button type="button" class="account-nav-btn" data-tab="checkin">
-            <i class="bi bi-calendar2-check"></i><span>Điểm danh &amp; Săn mã</span>
+          <button type="button" class="account-nav-btn" data-tab="loyalty">
+            <i class="bi bi-coin"></i><span>Ví Xu &amp; Ưu đãi</span>
           </button>
           <a href="/customer-orders" class="account-nav-btn">
             <i class="bi bi-bag-check"></i><span>Đơn hàng của tôi</span>
@@ -237,39 +233,52 @@
           </div>
         </div>
 
-        <!-- TAB 5: SỰ KIỆN ĐIỂM DANH & SĂN VOUCHER -->
-        <div class="account-panel d-none" id="tab-checkin">
+        <div class="account-panel d-none" id="tab-loyalty">
           <div class="account-panel-head">
             <div>
-              <h2 class="section-title mb-1">Sự kiện Điểm danh &amp; Săn Voucher</h2>
-              <p class="section-subtitle mb-0">Đăng nhập điểm danh hằng ngày để tích Xu Bếp &amp; Bàn và mở khóa Voucher giảm giá độc quyền.</p>
+              <h2 class="section-title mb-1">Ví Xu &amp; Ưu đãi</h2>
+              <p class="section-subtitle mb-0">Mỗi 10.000đ thực trả sau giảm giá nhận 1 Xu khi thanh toán thành công.</p>
             </div>
           </div>
 
-          <div class="checkin-hero mb-4">
+          <div class="loyalty-summary mb-2" aria-label="Tổng quan Ví Xu">
             <div>
-              <div class="small text-uppercase fw-bold opacity-75">Chuỗi điểm danh 7 ngày</div>
-              <h3 class="h4 fw-bold mb-1">Bạn đang có <span id="heroPointsVal">0</span> Xu · Chuỗi <span id="heroStreakVal">0</span> ngày</h3>
-              <p class="small mb-0 opacity-90">Mốc Ngày 1 (Voucher 10K), Ngày 3 (Giảm 20%), Ngày 5 (Freeship 15K), Ngày 7 (Siêu Voucher 50K).</p>
+              <span>Số dư hiện tại</span>
+              <strong id="loyaltyBalance">—</strong>
             </div>
-            <button type="button" class="btn btn-light fw-bold px-4 py-2" id="dailyCheckInBtn">
-              <i class="bi bi-calendar-check me-1"></i>Điểm danh nhận quà
-            </button>
+            <div>
+              <span>Tổng Xu đã tích</span>
+              <strong id="loyaltyEarned">—</strong>
+            </div>
+            <div>
+              <span>Tổng Xu đã sử dụng</span>
+              <strong id="loyaltySpent">—</strong>
+            </div>
           </div>
-
-          <div class="checkin-days-grid mb-4" id="checkInDaysGrid"></div>
+          <p class="small text-muted mb-4">Tổng đã tích và đã dùng được tính từ lịch sử Ví Xu. Số dư hiện tại bao gồm Xu bạn đã có trước đó.</p>
 
           <div class="p-3 rounded-3 border bg-light d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
             <div>
               <div class="fw-bold"><i class="bi bi-gem text-warning me-1"></i>Đổi Xu lấy Voucher VIP 50.000đ</div>
               <div class="small text-muted">Dùng <strong>100 Xu</strong> để đổi ngay mã <span class="voucher-code-pill">VIP50K</span> (giảm 50.000đ cho đơn từ 180.000đ).</div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm px-3" id="redeemVipBtn">
+            <button type="button" class="btn btn-primary btn-sm px-3" id="redeemVipBtn" disabled>
               <i class="bi bi-arrow-repeat me-1"></i>Đổi 100 Xu
             </button>
           </div>
 
-          <h5 class="fw-bold mb-3"><i class="bi bi-stars text-warning me-1"></i>Săn Voucher Sự kiện đang diễn ra</h5>
+          <section class="mb-4" aria-labelledby="loyalty-history-title">
+            <h3 class="h5 fw-bold mb-2" id="loyalty-history-title">Lịch sử giao dịch Xu</h3>
+            <p class="small text-muted mb-2" id="loyaltyStatus" role="status">Đang tải Ví Xu…</p>
+            <ul class="list-group list-group-flush" id="loyaltyHistory"></ul>
+            <div class="d-flex gap-2 flex-wrap mt-2">
+              <button type="button" class="btn btn-outline-primary btn-sm d-none" id="loyaltyPrevious" disabled>Trang trước</button>
+              <button type="button" class="btn btn-outline-primary btn-sm d-none" id="loyaltyNext" disabled>Trang sau</button>
+              <button type="button" class="btn btn-outline-primary btn-sm d-none" id="loyaltyRetry">Thử lại</button>
+            </div>
+          </section>
+
+          <h3 class="h5 fw-bold mb-3"><i class="bi bi-stars text-warning me-1"></i>Voucher sự kiện</h3>
           <div class="voucher-grid" id="eventVoucherList"></div>
         </div>
       </section>

@@ -1,0 +1,34 @@
+.receipt-page main { width: min(100% - 1.5rem, 50rem); margin: 1.5rem auto; }
+.receipt-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+.receipt-controls select { width: auto; }
+.receipt-sheet {
+  margin: 0 auto;
+  padding: clamp(1rem, 5vw, 3rem);
+  background: var(--surface, #fff);
+  border-radius: var(--radius-md, .75rem);
+  box-shadow: 0 8px 28px rgb(34 43 40 / 10%);
+}
+.receipt-heading { margin-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+.receipt-heading h1 { font-size: clamp(1.45rem, 4vw, 2rem); margin: .3rem 0; }
+.receipt-brand { color: var(--primary-dark); font-weight: 700; }
+.receipt-meta > div, .receipt-totals > div { display: flex; justify-content: space-between; gap: .65rem; }
+.receipt-meta dd, .receipt-totals dd { text-align: right; overflow-wrap: anywhere; }
+.receipt-items { width: 100%; margin: 1rem 0; border-collapse: collapse; }
+.receipt-items th, .receipt-items td { border-bottom: 1px solid var(--line); padding: .45em .20em; vertical-align: top; }
+.receipt-items th:first-child, .receipt-items td:first-child { overflow-wrap: anywhere; }
+.receipt-items th:nth-child(n+2), .receipt-items td:nth-child(n+2) { white-space: nowrap; text-align: right; }
+.receipt-totals > div:last-child { border-top: 1px solid var(--line); padding-top: .65rem; font-weight: 700; }
+.receipt-sheet footer { text-align: center; margin-top: 1rem; }
+.receipt-page[data-paper="thermal"] .receipt-sheet { width: min(100%, 80mm); padding: 4mm; font-size: .72rem; }
+.receipt-page[data-paper="thermal"] .receipt-heading h1 { font-size: 1.15rem; }
+
+@page receipt-a4 { size: A4; margin: 12mm; }
+@page receipt-80mm { size: 80mm 297mm; margin: 3mm; }
+@media print {
+  .receipt-page, .receipt-page main { background: white; color: black; margin: 0; width: auto; }
+  .receipt-controls, .receipt-message { display: none; }
+  .receipt-sheet { page: receipt-a4; padding: 0; box-shadow: none; border-radius: 0; }
+  .receipt-page[data-paper="thermal"] .receipt-sheet { page: receipt-80mm; width: auto; padding: 0; }
+  .receipt-items tr, .receipt-totals, .receipt-sheet footer { break-inside: avoid; }
+  .receipt-items thead { display: table-header-group; }
+}

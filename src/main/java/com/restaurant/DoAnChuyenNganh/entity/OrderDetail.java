@@ -18,6 +18,9 @@ public class OrderDetail {
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal price;
 
+    @Column(name = "product_name", length = 255)
+    private String productName;
+
     @JsonIgnore // Đã thêm để chặn vòng lặp
     @ManyToOne
     @JoinColumn(name = "order_id")
@@ -33,6 +36,8 @@ public class OrderDetail {
     public void setQuantity(Integer quantity) { this.quantity = quantity; }
     public BigDecimal getPrice() { return price; }
     public void setPrice(BigDecimal price) { this.price = price; }
+    public String getProductName() { return productName; }
+    public void setProductName(String productName) { this.productName = productName; }
     public Order getOrder() { return order; }
     public void setOrder(Order order) { this.order = order; }
     public Product getProduct() { return product; }

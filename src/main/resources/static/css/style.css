@@ -492,9 +492,14 @@ body {
 
 /* ---------- Promise Strip ---------- */
 .promise-strip {
-  margin-top: -28px;
-  position: relative;
-  z-index: 2;
+    margin-top: 30px;
+    margin-bottom: 0;
+    position: relative;
+    z-index: 1;
+}
+
+.site-footer .promise-card {
+    height: 100%;
 }
 
 .promise-card {
@@ -1186,9 +1191,6 @@ body {
 }
 
 .account-stats-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
   margin: 14px 0 16px;
 }
 
@@ -1362,65 +1364,37 @@ body {
   gap: 8px;
 }
 
-/* Check-in 7-day strip */
-.checkin-hero {
-  background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-  color: #ffffff;
-  border-radius: var(--radius-md);
-  padding: 20px 22px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.checkin-days-grid {
+/* Loyalty wallet */
+.loyalty-summary {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 0.75rem;
 }
 
-.checkin-day-card {
+.loyalty-summary > div {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
   background: var(--surface-muted);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 12px 8px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
 }
 
-.checkin-day-card.is-claimed {
-  background: var(--success-soft);
-  border-color: rgba(36, 122, 86, 0.35);
-}
-
-.checkin-day-card.is-today {
+.loyalty-summary > div:first-child {
   background: var(--accent-soft);
-  border: 2px solid var(--primary);
-  box-shadow: 0 6px 16px rgba(222, 116, 28, 0.18);
 }
 
-.checkin-day-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: #ffffff;
-  display: grid;
-  place-items: center;
-  font-size: 1rem;
-  color: var(--primary);
-  border: 1px solid var(--line);
+.loyalty-summary span {
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
-.checkin-day-card.is-claimed .checkin-day-icon {
-  background: var(--success);
-  color: #ffffff;
-  border-color: var(--success);
+.loyalty-summary strong {
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
 }
+
 
 /* Storefront Promo Banner & Checkout Selector */
 .promo-event-strip {
@@ -1512,9 +1486,4 @@ body {
 @media (max-width: 991.98px) {
   .account-shell { grid-template-columns: 1fr; }
   .account-sidebar { position: static; }
-  .checkin-days-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-
-@media (max-width: 575.98px) {
-  .checkin-days-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

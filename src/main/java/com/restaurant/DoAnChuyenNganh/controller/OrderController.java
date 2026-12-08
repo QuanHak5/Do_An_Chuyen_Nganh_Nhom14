@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -65,9 +66,10 @@ public class OrderController {
     }
     @PreAuthorize("hasAnyAuthority('ADMIN', 'STAFF')")
     @PutMapping("/{id}/pay-cash")
-    public ResponseEntity<?> payOrderWithCash(@PathVariable Integer id) {
+    public ResponseEntity<?> payOrderWithCash(@PathVariable Integer id,
+                                              @RequestParam(required = false) BigDecimal expectedTotal) {
         try {
-            Order order = orderService.payOrderWithCash(id);
+            Order order = orderService.payOrderWithCash(id, expectedTotal);
             return ResponseEntity.ok(order);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body("Lỗi thanh toán: " + e.getMessage());

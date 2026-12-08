@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -34,6 +35,8 @@ public class OrderService {
     @Autowired private PaymentTransactionRepository payments;
     @Autowired private OrderAccessService access;
     @Autowired private VoucherService voucherService;
+    @Autowired private LoyaltyService loyaltyService;
+    @Autowired private TableQrSessionRepository qrSessions;
     @Autowired private SimpMessagingTemplate messagingTemplate;
 
     private Account currentAccount() { return access.requireAccount(SecurityUtils.getCurrentUsername()); }
@@ -59,7 +62,7 @@ public class OrderService {
         return orderRepository.findLockedById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng."));
     }
-    private DiningTable lockTable(Integer id) {
+    DiningTable lockTable(Integer id) {
         return diningTableRepository.findLockedById(id)
                 .orElseThrow(() -> invalid("Không tìm thấy bàn."));
     }
@@ -71,7 +74,13 @@ public class OrderService {
         return orderRepository.findAll();
     }
     public Page<Order> getAllOrdersForAdmin(Pageable pageable) { requireOperator(); return orderRepository.findAll(pageable); }
-    public List<Order> getCustomerOrders() { return orderRepository.findByCustomerUsername(currentAccount().getUsername()); }
+    @Transactional(readOnly = true)
+    public List<Order> getCustomerOrders() {
+        Account customer = currentAccount();
+        List<Order> orders = orderRepository.findByCustomerUsername(customer.getUsername());
+        loyaltyService.includeEarnedPoints(customer.getId(), orders);
+        return orders;
+    }
 
     @Transactional
     public Order createOrder(OrderRequest request) {
@@ -121,25 +130,16 @@ public class OrderService {
             if (user.getRole() == Role.CUSTOMER) order.setCustomer(user);
             if (type == OrderType.RESERVATION) order.setReservationTime(request.getReservationTime());
             order.setDiningTable(table);
-            if (table != null) { table.setStatus(type == OrderType.RESERVATION ? TableStatus.RESERVED : TableStatus.OCCUPIED); diningTableRepository.save(table); }
+            if (table != null) {
+                table.setStatus(type == OrderType.RESERVATION ? TableStatus.RESERVED : TableStatus.OCCUPIED);
+                if (type == OrderType.RESERVATION) qrSessions.closeForTable(table.getId());
+                diningTableRepository.save(table);
+            }
         } else {
             if (order.isPaid()) throw invalid("Đơn đã thanh toán, không thể thêm món.");
             ensureNoPendingPayment(order);
         }
-        if (request.getItems() != null) {
-            if (request.getItems().size() > 200) throw invalid("Quá nhiều món trong một yêu cầu.");
-            for (OrderRequest.ItemRequest item : request.getItems()) {
-                if (item == null || item.getProductId() == null || item.getQuantity() == null || item.getQuantity() < 1 || item.getQuantity() > 999)
-                    throw invalid("Số lượng mỗi món phải từ 1 đến 999.");
-                Product product = productRepository.findById(item.getProductId()).orElseThrow(() -> invalid("Không tìm thấy món ăn."));
-                if (product.getStatus() != ProductStatus.AVAILABLE || product.getPrice() == null || product.getPrice().signum() <= 0)
-                    throw invalid("Món ăn đã hết hoặc chưa có giá hợp lệ: " + product.getName());
-                OrderDetail detail = new OrderDetail(); detail.setOrder(order); detail.setProduct(product);
-                detail.setQuantity(item.getQuantity()); detail.setPrice(product.getPrice());
-                order.getOrderDetails().add(detail);
-                order.setTotalPrice(order.getTotalPrice().add(product.getPrice().multiply(BigDecimal.valueOf(item.getQuantity()))));
-            }
-        }
+        if (request.getItems() != null) addItems(order, request.getItems());
         if (hasVoucher) {
             String code = voucherCode.trim().toUpperCase(Locale.ROOT);
             BigDecimal subtotal = order.getTotalPrice();
@@ -159,6 +159,37 @@ public class OrderService {
         return save(order);
     }
 
+    // The QR service owns the table and current order locks before calling this method.
+    Order addTableQrItems(DiningTable table, Order order, List<OrderRequest.ItemRequest> items) {
+        if (order == null) {
+            order = new Order();
+            order.setDiningTable(table);
+            order.setOrderDetails(new ArrayList<>());
+            table.setStatus(TableStatus.OCCUPIED);
+            diningTableRepository.save(table);
+        } else {
+            ensureNoPendingPayment(order);
+        }
+        addItems(order, items);
+        return save(order);
+    }
+
+    private void addItems(Order order, List<OrderRequest.ItemRequest> items) {
+        if (items.size() > 200) throw invalid("Quá nhiều món trong một yêu cầu.");
+        for (OrderRequest.ItemRequest item : items) {
+            if (item == null || item.getProductId() == null || item.getQuantity() == null || item.getQuantity() < 1 || item.getQuantity() > 999)
+                throw invalid("Số lượng mỗi món phải từ 1 đến 999.");
+            Product product = productRepository.findById(item.getProductId()).orElseThrow(() -> invalid("Không tìm thấy món ăn."));
+            if (product.getStatus() != ProductStatus.AVAILABLE || product.getPrice() == null || product.getPrice().signum() <= 0)
+                throw invalid("Món ăn đã hết hoặc chưa có giá hợp lệ: " + product.getName());
+            OrderDetail detail = new OrderDetail(); detail.setOrder(order); detail.setProduct(product);
+            detail.setQuantity(item.getQuantity()); detail.setPrice(product.getPrice());
+            detail.setProductName(product.getName());
+            order.getOrderDetails().add(detail);
+            order.setTotalPrice(order.getTotalPrice().add(product.getPrice().multiply(BigDecimal.valueOf(item.getQuantity()))));
+        }
+    }
+
     private void requireText(String value, String label, int max) {
         if (value == null || value.isBlank() || value.length() > max) throw invalid(label + " là bắt buộc, tối đa " + max + " ký tự.");
     }
@@ -176,12 +207,14 @@ public class OrderService {
     private void releaseTable(Order order) {
         if (order.getDiningTable() != null && orderRepository.findFirstByDiningTableIdAndStatusIn(
                 order.getDiningTable().getId(), ACTIVE_STATUSES).isEmpty()) {
+            qrSessions.closeForTable(order.getDiningTable().getId());
             order.getDiningTable().setStatus(TableStatus.AVAILABLE);
             diningTableRepository.save(order.getDiningTable());
         }
     }
 
-    @Transactional
+    // PAID also uses the cash path in this transaction.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Order updateOrderStatus(Integer id, OrderStatus next) {
         requireOperator(); Order order = lockForUpdate(id); OrderStatus old = order.getStatus();
         if (next == null) throw invalid("Thiếu trạng thái.");
@@ -222,10 +255,19 @@ public class OrderService {
         order.setStatus(OrderStatus.DELIVERED); return save(order);
     }
 
-    @Transactional
+    // The order lock prevents duplicates. READ_COMMITTED avoids a gap lock on another order's receipt.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Order payOrderWithCash(Integer id) {
+        return payOrderWithCash(id, null);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Order payOrderWithCash(Integer id, BigDecimal expectedTotal) {
         requireOperator(); Order order = lockForUpdate(id);
         if (order.isPaid()) return order;
+        if (expectedTotal != null && (order.getTotalPrice() == null || expectedTotal.compareTo(order.getTotalPrice()) != 0)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tổng tiền đã thay đổi. Vui lòng kiểm tra đơn trước khi thu tiền.");
+        }
         ensureNoPendingPayment(order);
         completePayment(order);
 
@@ -248,6 +290,7 @@ public class OrderService {
                 || order.getTotalPrice() == null || order.getTotalPrice().signum() <= 0) throw invalid("Đơn không thể thanh toán.");
         order.markPaid();
         if (order.getOrderType() == OrderType.DINE_IN) { order.setStatus(OrderStatus.PAID); releaseTable(order); }
+        loyaltyService.awardPaidOrder(order);
         save(order);
     }
 
@@ -257,6 +300,7 @@ public class OrderService {
         if (order.getOrderType() != OrderType.RESERVATION || order.getStatus() != OrderStatus.PENDING || order.getDiningTable() != null)
             throw invalid("Chỉ xếp bàn cho đặt bàn đang chờ và chưa có bàn.");
         ensureBookable(table); order.setDiningTable(table); table.setStatus(TableStatus.RESERVED);
+        qrSessions.closeForTable(tableId);
         diningTableRepository.save(table); return save(order);
     }
     @Transactional

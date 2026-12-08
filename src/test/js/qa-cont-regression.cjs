@@ -8,6 +8,7 @@ function page(file, extra = {}) {
   const dir = path.join(__dirname, '../../main/resources/static/js');
   const ctx = vm.createContext({console, ...extra});
   vm.runInContext(fs.readFileSync(path.join(dir, 'auth.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(dir, 'receipt-actions.js'), 'utf8'), ctx);
   const source = fs.readFileSync(path.join(dir, file), 'utf8');
   vm.runInContext(source.slice(0, source.lastIndexOf('(async function init()')), ctx);
   return code => vm.runInContext(code, ctx);
@@ -35,6 +36,63 @@ function fakeElements() {
 }
 
 const cases = {
+  async 'QR ignores a double tap and retries the same request after a lost response'() {
+    const document = fakeElements(), storage = new Map(), requests = [], controls = [];
+    document.getElementById('qrPin').value = '273814';
+    const run = page('table-order.js', {document, URL, crypto: require('node:crypto').webcrypto,
+      location: {pathname:'/table-order/test-fixture'},
+      sessionStorage: {getItem:key => storage.get(key) ?? null, setItem:(key,value) => storage.set(key,value),
+        removeItem:key => storage.delete(key)},
+      fetch: (path, options) => {
+        requests.push(JSON.parse(options.body));
+        return new Promise((resolve, reject) => controls.push({resolve, reject}));
+      }});
+    run('renderQrMenu = () => {}; renderQrCart = () => {}; qrSessionActive = true; qrCart.set(42, 2)');
+    const first = run('sendQrCart({preventDefault(){}})');
+    await run('sendQrCart({preventDefault(){}})');
+    assert.equal(requests.length, 1);
+    assert.equal([...storage.values()][0].includes('273814'), false);
+    controls[0].reject(new Error('connection lost'));
+    await first;
+    const retry = run('sendQrCart({preventDefault(){}})');
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].requestKey, requests[1].requestKey);
+    controls[1].resolve({ok:true,status:200,json:async () => ({addedQuantity:2,orderId:18,orderTotal:54000})});
+    await retry;
+    assert.equal(storage.size, 0);
+    assert.match(document.getElementById('qrSubmitNotice').textContent, /đơn #18/);
+    run('qrCart.set(42, 1)');
+    const closed = run('sendQrCart({preventDefault(){}})');
+    controls[2].resolve({ok:false,status:410});
+    await closed;
+    assert.match(document.getElementById('qrPageNotice').textContent, /kết thúc/);
+    assert.equal(document.getElementById('qrLayout').classList.contains('d-none'), true);
+  },
+  'receipt print styles select paper and exclude the controls when printing'() {
+    const css = fs.readFileSync(path.join(__dirname, '../../main/resources/static/css/receipt.css'), 'utf8');
+    assert.match(css, /@page receipt-a4\s*\{ size: A4;/);
+    assert.match(css, /@page receipt-80mm\s*\{ size: 80mm/);
+    assert.match(css, /@media print[\s\S]*\.receipt-controls, \.receipt-message \{ display: none;/);
+  },
+  'receipts appear for paid delivery and hide for unpaid or reserved orders'() {
+    const run = page('customer-orders.js');
+    assert.match(run('receiptActions({id:12,paid:true,status:"DELIVERED",orderType:"DELIVERY",totalPrice:125000})'), /\/receipt\/12\?mode=print/);
+    assert.match(run('receiptActions({id:12,paid:true,status:"DELIVERED",orderType:"DELIVERY",totalPrice:125000})'), /Tải PDF/);
+    assert.equal(run('receiptActions({id:12,paid:false,status:"PENDING",orderType:"DELIVERY",totalPrice:125000})'), '');
+    assert.equal(run('receiptActions({id:12,paid:true,status:"PENDING",orderType:"RESERVATION",totalPrice:125000})'), '');
+    assert.equal(run('receiptActions({id:12,paid:true,status:"CANCELLED",orderType:"DELIVERY",totalPrice:125000})'), '');
+  },
+  'checkout estimates points from the discounted amount'() {
+    const document = fakeElements();
+    const run = page('customer.js', {document});
+    run(`state.cart = [{productId: 1, name: "Dish", price: 125000, quantity: 1}];
+      state.appliedVoucher = {code:"TEST", discountAmount:30000}; renderCartDrawer()`);
+    const estimate = document.getElementById('checkoutLoyaltyEstimate');
+    assert.match(estimate.textContent, /khoảng 9 Xu/);
+    run('state.cart = []; renderCartDrawer()');
+    assert.equal(estimate.textContent, '');
+    assert.equal(estimate.classList.contains('d-none'), true);
+  },
   async 'checkout accepts a confirmed GPS pin when address lookup returns nothing'() {
     const document = fakeElements(), requests = [], alerts = [];
     const fields = {checkoutName: 'Khách thử', checkoutPhone: '0912345678', checkoutAddress: '',
@@ -99,6 +157,36 @@ const cases = {
     await run('submitOrder()');
     assert.equal(focused, 'checkoutAddress');
     assert.match(alerts.at(-1), /địa chỉ giao hàng hoặc ghim/i);
+  },
+  'order history only describes points actually earned on a paid order'() {
+    const run = page('customer-orders.js');
+    assert.equal(run('earnedPointsLabel({paid: true, loyaltyPointsEarned: 12})'), '+12 Xu đã nhận');
+    assert.equal(run('earnedPointsLabel({paid: false, loyaltyPointsEarned: 12})'), '');
+    assert.equal(run('earnedPointsLabel({paid: true})'), '');
+  },
+  async 'coin wallet shows server totals and history and removes daily check-in'() {
+    const dir = path.join(__dirname, '../../main/resources/templates');
+    const account = fs.readFileSync(path.join(dir, 'account.html'), 'utf8');
+    const home = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    assert.match(account, /id="tab-loyalty"/);
+    assert.match(home, /\/account\?tab=loyalty/);
+    assert.doesNotMatch(account + home, /điểm danh|checkin|sidebarStreak/i);
+    const document = fakeElements();
+    const token = 'test.' + Buffer.from(JSON.stringify({
+      sub: 'fixture', role: 'CUSTOMER', exp: Math.floor(Date.now() / 1000) + 600
+    })).toString('base64url') + '.fixture';
+    const run = page('account.js', {document, atob, localStorage: {getItem: () => token}});
+    await run(`apiFetch = async () => ({ok:true,json:async () => ({
+      balance: 112, totalEarned: 12, totalSpent: 0, vipCost: 100, page: 0, hasNext: false,
+      transactions: [{orderId:42,type:"EARN",pointsDelta:12,paidAmount:125000,createdAt:"2026-12-01T10:00:00+07:00"}]
+    })}); loadLoyaltyWallet()`);
+    assert.equal(document.getElementById('loyaltyBalance').textContent, '112 Xu');
+    assert.equal(document.getElementById('loyaltyEarned').textContent, '12 Xu');
+    assert.match(document.getElementById('loyaltyHistory').innerHTML, /đơn #42.*10:00:00.*\+12 Xu/s);
+    assert.equal(document.getElementById('redeemVipBtn').disabled, false);
+    await run('apiFetch = async () => ({ok:false}); loadLoyaltyWallet()');
+    assert.match(document.getElementById('loyaltyStatus').textContent, /Không tải được/);
+    assert.equal(document.getElementById('loyaltyRetry').classList.contains('d-none'), false);
   },
   'reservation cancellation uses Vietnam time on a browser in UTC'() {
     class Clock extends Date { static now() { return Date.parse('2026-11-30T10:00:00Z'); } }

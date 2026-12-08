@@ -154,3 +154,60 @@ Các tệp test bổ sung là `src/test/js/qa-cont-regression.cjs` và `local-ro
 | `git -c core.safecrlf=false diff --check` | PASS. |
 
 Có thể chuẩn bị **demo nội bộ** với menu, POS, đặt bàn, thu tiền mặt thử, giao hàng và chat. VNPay Sandbox qua IPN công khai, Cloudinary và MySQL 8 của Oracle còn `BLOCKED`. Docker Engine chưa mở và XAMPP cung cấp MariaDB, nên kết quả tương thích đã xác nhận chỉ áp dụng cho MariaDB 10.4.32 trong lượt này. Khi chuẩn bị báo cáo, chạy các bước còn lại ở mục 6 trên môi trường demo. Ưu tiên thử IPN/Cloudinary với cấu hình thử riêng, ngắt mạng trên một trong hai trình duyệt đang chat và xem lại các màn hình chính ở kích thước điện thoại.
+
+## Tích Xu khi mua hàng
+
+Xu được ghi cùng transaction xác nhận thanh toán. Mỗi 10.000đ thực trả sau voucher nhận 1 Xu, làm tròn xuống. Đổi VIP50K trừ 100 Xu cùng transaction phát hành voucher. Ví Xu giữ số dư cũ và thống kê theo sổ giao dịch mới. Voucher đã cấp vẫn áp dụng theo quyền sở hữu và hạn dùng hiện có. Đơn đã thanh toán trước khi nâng cấp giữ nguyên lịch sử thanh toán.
+
+- API mới `GET /api/loyalty/me?page=0` lấy ví của CUSTOMER hiện tại. `GET /api/orders/customer` bổ sung `loyaltyPointsEarned` khi đơn đã nhận Xu. `POST /api/vouchers/redeem-points` tiếp tục phục vụ đổi VIP50K. Tuyến `POST /api/vouchers/checkin` đã gỡ.
+- Migration [001-create-loyalty-transactions.sql](database/migrations/001-create-loyalty-transactions.sql) tạo bảng sổ giao dịch. Áp dụng vào schema cần nâng cấp trước khi chạy bản mới ở chế độ `ddl-auto=validate`. Đã chạy hai lần trên MariaDB thử từ schema bản trước, xác nhận giữ nguyên số dư, dữ liệu điểm danh cũ, voucher đã phát và đơn đã thanh toán. Database thật chưa được áp dụng migration.
+- MariaDB tái hiện deadlock khi hai đơn của cùng khách được thu tiền đồng thời. Luồng thu tiền dùng `READ_COMMITTED` để tránh khóa khoảng của chỉ mục biên nhận. Khóa ghi theo đơn vẫn bảo vệ việc thanh toán và cộng Xu một lần.
+
+| Kiểm thử | Kết quả |
+| --- | --- |
+| Maven `package` với profile `test` và H2 | PASS, 49 Java test, build thành công. Bao gồm IPN hợp lệ/thất bại/lặp, thu tiền, đơn giảm giá, quyền riêng tư, voucher cũ, đổi VIP đồng thời và Dashboard doanh thu. |
+| `RestaurantRegressionTests` trên MariaDB tách riêng | PASS, 37 test. Các ca thu đồng thời trên một đơn và nhiều đơn của cùng tài khoản đều đạt. |
+| Ứng dụng chạy ở chế độ `validate` sau migration, kiểm thử HTTP | PASS. Thu lặp đơn 125.000đ cộng 12 Xu một lần, doanh thu tăng đúng 125.000đ. |
+| Bốn bộ JavaScript regression, `node --check` và SockJS/STOMP smoke | PASS. Bao gồm dự kiến Xu, lịch sử Xu và kết nối lại chat. |
+| Trình duyệt ở 375px và 1440px | PASS trong phạm vi Ví Xu. Xác minh số dư cũ 137 Xu, đổi VIP50K còn 37 Xu, lịch sử -100 Xu và bố cục không tràn ngang. |
+| VNPay Sandbox bên ngoài, MySQL production, hoàn tiền | NOT RUN. IPN được kiểm thử bằng dữ liệu giả lập có chữ ký. Dự án hiện chưa có luồng hoàn tiền. |
+
+**Tệp mới.** `LoyaltyController.java`, `LoyaltyWalletResponse.java`, `LoyaltyTransaction.java`, `LoyaltyTransactionRepository.java`, `LoyaltyService.java` và `001-create-loyalty-transactions.sql`.
+
+**Tệp cập nhật.** Backend gồm `VoucherController.java`, `Account.java`, `Order.java`, `AccountRepository.java`, `CustomerProfileService.java`, `OrderService.java` và `VoucherService.java`. Giao diện gồm `account.html`, `customer-orders.html`, `index.html`, `account.js`, `customer-orders.js`, `customer.js` và `style.css`. Hồi quy bổ sung trong `RestaurantRegressionTests.java` và `qa-cont-regression.cjs`.
+
+## Phiếu thanh toán và gọi món QR tại bàn
+
+### Hành vi và API
+
+- Phiếu thanh toán nội bộ hiển thị cho ADMIN, STAFF và chủ đơn CUSTOMER. `GET /api/orders/{id}/receipt` lấy dữ liệu và `GET /api/orders/{id}/receipt/pdf` tải PDF A4. Trang `/receipt/{id}` có chế độ in A4 hoặc 80 mm. Phiếu dùng số tiền đã xác nhận và giá từng món lưu lúc đặt. Tên món lưu riêng cho đơn mới. Đơn cũ sử dụng tên món hiện có nếu thiếu tên lúc bán. Phiếu cũ thiếu biên nhận hiển thị thời điểm và phương thức là chưa ghi nhận.
+- STAFF/ADMIN xem trạng thái tại `GET /api/table-qr/tables/{id}`, kích hoạt với `POST .../sessions`, lấy PNG với `GET .../image?origin=...` và thu hồi bằng `DELETE .../sessions/{token}`. Phiên dài 2 giờ. Nhân viên cấp riêng PIN 6 số và có thể xem lại PIN trong cùng tab POS đã kích hoạt.
+- Trang `/table-order/{token}` xem thực đơn và gọi món trên điện thoại. API khách gồm `GET /api/table-qr/sessions/{token}`, `POST .../verify` và `POST .../orders`. PIN được kiểm tra ở backend, được lưu dưới dạng băm và bị giới hạn theo phiên. Khóa yêu cầu chống thêm trùng. POS và QR dùng chung khóa dòng bàn, giỏ và giá đã xác thực được gộp vào một đơn DINE_IN. Tín hiệu STOMP phát sau commit.
+- Kiểm thử mô phỏng ca nhân viên đã xem tổng cũ và khách vừa thêm món. POS và trang quản lý đơn gửi `expectedTotal` vào API thu tiền. Backend so sánh dưới khóa và trả 409 nếu cần xác nhận lại. Thanh toán, hủy đơn đang phục vụ hoặc thu hồi sẽ đóng phiên. QR của khách vãng lai tạo đơn thuộc bàn. Nếu bàn phục vụ đơn đặt trước đã check-in, Xu vẫn được xét theo tài khoản đã liên kết với đơn đó.
+
+### Migration và tệp triển khai
+
+- [002-add-receipt-product-name.sql](database/migrations/002-add-receipt-product-name.sql) thêm cột tên món có thể để trống. [003-create-table-qr.sql](database/migrations/003-create-table-qr.sql) thêm `table_qr_sessions` và `table_qr_submissions`. Chạy `001`, `002`, `003` theo thứ tự nếu schema chưa có chức năng Ví Xu. Cả ba migration đã chạy hai lần trên schema MariaDB thử của bản trước. Ứng dụng mới khởi động thành công với `ddl-auto=validate`. Database thật chưa được áp dụng các migration trong lượt này.
+- Backend mới gồm `ReceiptController`, `ReceiptDto`, `ReceiptService`, `ReceiptPdf`, `TableQrController`, `TableQrDto`, `TableQrService`, `TableQrSession`, `TableQrSubmission` và hai repository QR. Các tệp tích hợp gồm `OrderController`, `ViewController`, `SecurityConfig`, `OrderDetail`, `OrderService`, `DiningTableService`, `PaymentTransactionRepository` và `pom.xml`. Font Noto Sans và giấy phép OFL được đóng gói ở `src/main/resources/fonts`. [Apache PDFBox](https://pdfbox.apache.org/3.0/getting-started.html) · [ZXing](https://github.com/zxing/zxing/releases/tag/zxing-3.5.4) · [Noto Sans](https://github.com/notofonts/noto-fonts)
+- Giao diện mới gồm `receipt.html`, `table-order.html`, `receipt.css`, `table-qr.css`, `receipt-actions.js`, `receipt.js`, `table-order.js` và `pos-qr.js`. Các màn hình tích hợp gồm `pos.html`, `admin-orders.html`, `customer-orders.html` và JS tương ứng. Kiểm thử bổ sung trong `ReceiptPdfTests`, `TableQrIntegrationTests`, `RestaurantRegressionTests`, `qa-cont-regression.cjs` và `local-receipt-qr-e2e.cjs`.
+
+### Kết quả kiểm thử
+
+| Kiểm thử | Kết quả |
+| --- | --- |
+| Kiểm thử nền trước sửa | PASS, 49 Java test và bốn bộ JavaScript regression. |
+| Giai đoạn hóa đơn | PASS, 49 Java test trong nhóm đã chọn. Đã dựng và kiểm tra cả bốn trang của PDF mẫu nhiều món, gồm dấu tiếng Việt và số tiền lớn. |
+| Maven Wrapper `test` trên H2 và `package` với nhóm hồi quy trên MariaDB | PASS, lần lượt 60 và 47 Java test, cả hai BUILD SUCCESS. Có quyền truy cập, IPN VNPay giả lập, kiểm tra giá và tên lúc bán, gửi lại, QR/POS đồng thời, thu tiền đồng thời, bàn đặt trước và tích Xu. |
+| Bốn bộ hồi quy JavaScript và kiểm tra cú pháp | PASS, gồm trạng thái phiếu, CSS in, lần nhấn gửi trùng và thử lại cùng mã yêu cầu. |
+| MariaDB E2E ở cổng 18099 | PASS. Mã QR hợp lệ, gộp món, STOMP cập nhật và kết nối lại, POS thu tiền, mã cũ bị từ chối, PDF tải được. Đơn DELIVERY 125.000đ giảm còn 106.250đ, cộng 10 Xu. Tải PDF lặp giữ đúng Xu và doanh thu. |
+| `local-ws-smoke.cjs --isolated-h2` | PASS, SockJS XHR, STOMP kết nối lại, gửi và đọc lịch sử chat. |
+| Trình duyệt | PASS cho bố cục QR tại 375px, 768px, 1024px, 1440px. Đã gửi và gọi thêm món, xem QR trong modal POS, thấy POS cập nhật 179.000đ, thu tiền, xem bàn trống, kiểm tra mã cũ, đổi A4/80 mm và tải PDF. |
+| In vật lý, camera điện thoại, VNPay Sandbox bên ngoài | NOT RUN. Hộp thoại in không phản hồi qua trình duyệt thử. Mã PNG được giải mã bằng ZXing, giao diện điện thoại được mô phỏng. Thanh toán VNPay đã được kiểm thử với IPN giả lập có chữ ký. |
+
+Log nằm trong `target/receipt-qr-qa`. Kịch bản `node src/test/js/local-receipt-qr-e2e.cjs --isolated-db` chỉ chạy với MariaDB thử và ứng dụng cổng 18099. Cần tạo ba tài khoản thử `receipt-staff`, `receipt-admin` và `receipt-customer` đúng vai trò, rồi cấp mật khẩu thử qua `RECEIPT_QR_QA_PASSWORD`.
+
+### Cách demo
+
+1. Trong POS, chọn bàn trống hoặc bàn đã check-in. Mở **Mã QR → Kích hoạt phiên**. Dùng tên miền hoặc IP LAN mà điện thoại có thể mở, bấm **Cập nhật ảnh QR**, rồi đưa PIN cho khách tại bàn.
+2. Quét QR, chọn món, nhập PIN và gửi. Gọi thêm một món để thấy POS cập nhật cùng đơn. Thu tiền trên POS rồi mở lại link cũ để kiểm tra phiên đã kết thúc.
+3. Chọn **Xem hóa đơn** hoặc **Tải PDF** sau khi thu tiền. Trong bản xem trước, chọn **A4** hoặc **80 mm** và bấm **In hóa đơn**. Nếu trình điều khiển máy in không tự nhận khổ, chọn khổ tương ứng trong hộp thoại in.

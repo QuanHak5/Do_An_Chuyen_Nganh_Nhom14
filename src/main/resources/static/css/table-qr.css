@@ -1,0 +1,35 @@
+.bb-qr-header { background: #263b32; color: white; }
+.bb-qr-layout { display: grid; align-items: start; gap: 1rem; }
+.bb-qr-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .85rem; }
+.bb-qr-item, .bb-qr-cart { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.bb-qr-cart { padding: 1rem; }
+.bb-qr-item { overflow: hidden; display: flex; flex-direction: column; }
+.bb-qr-item img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--surface-muted); }
+.bb-qr-item .card-body { padding: .9rem; display: flex; flex: 1; flex-direction: column; gap: .45rem; }
+.bb-qr-item .btn { margin-top: auto; min-height: 2.75rem; }
+.bb-qr-cart-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.bb-qr-quantity { display: inline-flex; gap: .5rem; align-items: center; }
+.bb-qr-quantity .btn { min-width: 2.5rem; min-height: 2.5rem; }
+.bb-qr-image { display: block; width: min(100%, 19rem); height: auto; margin: auto; }
+.bb-qr-cart-bar { display: none; }
+@media (max-width: 767.98px) {
+  .bb-qr-main:has(.bb-qr-cart-bar:not(.d-none)) { padding-bottom: 5.5rem !important; }
+  .bb-qr-cart-bar {
+    display: block; position: fixed; inset: auto 0 0; padding: .65rem .75rem max(.65rem, env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--line); z-index: 20;
+  }
+  #qrCartHeading { scroll-margin-top: 1rem; }
+}
+@media (min-width: 768px) {
+  .bb-qr-layout { grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); }
+  .bb-qr-cart { position: sticky; top: 1rem; }
+}
+@media print {
+  body.bb-print-qr > :not(#tableQrModal) { display: none !important; }
+  .bb-print-qr #tableQrModal { position: static; transform: none; height: auto; overflow: visible; }
+  .bb-print-qr #tableQrModal .modal-dialog { margin: 0 auto; transform: none; }
+  .bb-print-qr #tableQrModal .modal-content { border: 0; }
+  .bb-print-qr #tableQrModal .modal-content, .bb-print-qr #tableQrModal .modal-body { max-height: none; overflow: visible; }
+  .bb-print-qr #tableQrModal .modal-header, .bb-print-qr .bb-qr-screen-only { display: none !important; }
+  .bb-print-qr #tableQrPrintBlock { display: block !important; text-align: center; break-inside: avoid; }
+}

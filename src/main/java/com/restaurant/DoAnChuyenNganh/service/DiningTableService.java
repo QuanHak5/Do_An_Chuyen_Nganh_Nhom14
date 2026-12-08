@@ -11,6 +11,7 @@ import com.restaurant.DoAnChuyenNganh.config.SecurityUtils;
 import com.restaurant.DoAnChuyenNganh.entity.enums.Role;
 import com.restaurant.DoAnChuyenNganh.entity.enums.TableStatus;
 import com.restaurant.DoAnChuyenNganh.repository.OrderRepository;
+import com.restaurant.DoAnChuyenNganh.repository.TableQrSessionRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,7 @@ public class DiningTableService {
     private DiningTableRepository diningTableRepository;
     @Autowired private OrderRepository orders;
     @Autowired private OrderAccessService access;
+    @Autowired private TableQrSessionRepository qrSessions;
 
     public List<DiningTable> getAllTables() {
         return diningTableRepository.findAll();
@@ -38,6 +40,7 @@ public class DiningTableService {
             if (role != Role.STAFF) validate(table);
             boolean active = orders.findFirstByDiningTableIdAndStatusIn(table.getId(), OrderService.ACTIVE_STATUSES).isPresent();
             if (active && existing.getStatus() != table.getStatus()) throw new IllegalArgumentException("Bàn có đơn đang hoạt động, hãy xử lý đơn trước.");
+            if (existing.getStatus() != table.getStatus()) qrSessions.closeForTable(table.getId());
             existing.setName(table.getName().trim()); existing.setCapacity(table.getCapacity()); existing.setStatus(table.getStatus());
             return diningTableRepository.save(existing);
         }
@@ -60,6 +63,7 @@ public class DiningTableService {
         diningTableRepository.findLockedById(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bàn."));
         if (orders.findFirstByDiningTableIdAndStatusIn(id, OrderService.ACTIVE_STATUSES).isPresent())
             throw new IllegalArgumentException("Không thể xóa bàn đang có đơn.");
+        qrSessions.closeForTable(id);
         diningTableRepository.deleteById(id);
     }
 }

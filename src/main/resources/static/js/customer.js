@@ -398,6 +398,14 @@ function renderCartDrawer() {
   }
   const finalEl = document.getElementById("cartFinalTotal");
   if (finalEl) finalEl.textContent = formatMoney(finalTotal);
+  const estimate = document.getElementById("checkoutLoyaltyEstimate");
+  if (estimate) {
+    const points = Math.floor(finalTotal / 10000);
+    estimate.classList.toggle("d-none", points < 1);
+    estimate.textContent = points > 0
+      ? `Bạn sẽ nhận khoảng ${points.toLocaleString("vi-VN")} Xu sau khi thanh toán thành công.`
+      : "";
+  }
 }
 
 function getSelectedPaymentInfo() {
@@ -570,7 +578,7 @@ function renderPromoVoucherStrip() {
   const strip = document.getElementById("promoVoucherStrip");
   if (!strip) return;
   if (!state.publicEvents || state.publicEvents.length === 0) {
-    strip.innerHTML = `<div class="small text-muted">Hiện chưa có mã ưu đãi mới. Hãy ghé trang Điểm danh để nhận quà!</div>`;
+    strip.innerHTML = `<div class="small text-muted">Hiện chưa có mã ưu đãi mới.</div>`;
     return;
   }
   const ownedUnused = new Set(

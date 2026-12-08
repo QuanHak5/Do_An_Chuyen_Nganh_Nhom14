@@ -15,6 +15,15 @@ import org.springframework.web.bind.annotation.GetMapping;
  */
 @Controller
 public class ViewController {
+    @GetMapping("/receipt/{id}")
+    public String receipt() {
+        return "receipt";
+    }
+
+    @GetMapping("/table-order/{token}")
+    public String tableOrder() {
+        return "table-order";
+    }
 
     @GetMapping("/")
     public String index() {

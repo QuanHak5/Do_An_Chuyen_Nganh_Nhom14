@@ -177,6 +177,7 @@ function showOrderDetail(orderId) {
     }
 
     document.getElementById('modalOrderTotal').textContent = formatMoney(order.totalPrice);
+    document.getElementById('modalReceiptActions').innerHTML = receiptActions(order);
 
     // Bật Modal
     const modalElement = document.getElementById('orderDetailModal');
@@ -190,8 +191,22 @@ function showOrderDetail(orderId) {
 // Cập nhật trạng thái qua API
 async function updateOrderStatus(orderId, status) {
     try {
-        const response = await apiFetch(`/admin/orders/${orderId}/status?status=${status}`, { method: "PUT" });
+        let path = `/admin/orders/${orderId}/status?status=${status}`;
+        if (status === "PAID") {
+            const order = currentOrders.find(item => item.id === Number(orderId));
+            if (!order || !confirm(`Xác nhận đã thu đủ ${formatMoney(order.totalPrice)} cho đơn #${orderId}?`)) {
+                await loadOrders(currentPage);
+                return;
+            }
+            path = `/orders/${orderId}/pay-cash?expectedTotal=${encodeURIComponent(order.totalPrice)}`;
+        }
+        const response = await apiFetch(path, { method: "PUT" });
         if (!response.ok) {
+            if (response.status === 409 && status === "PAID") {
+                alert("Tổng tiền đã thay đổi. Hãy kiểm tra đơn trước khi thu tiền.");
+                await loadOrders(currentPage);
+                return;
+            }
             const error = await readBody(response);
             alert("Cập nhật thất bại: " + (typeof error === "string" ? error : "Lỗi không xác định"));
             await loadOrders(currentPage); // reload lại dữ liệu cũ nếu lỗi
